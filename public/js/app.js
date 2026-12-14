@@ -381,6 +381,17 @@ async function finish() {
     $('#qr').style.display = '';
     $('#done-url').textContent = '';
 
+    // 항상 다운로드 버튼 표시 (업로드 성공·실패 모두)
+    {
+      const dlItems = [`<a class="btn" href="${photoUrl}" download="photobooth.jpg">사진 저장</a>`];
+      if (video) {
+        const vu = URL.createObjectURL(video.blob);
+        objectUrls.push(vu);
+        dlItems.push(`<a class="btn" href="${vu}" download="photobooth.${video.ext}">영상 저장</a>`);
+      }
+      $('#done-downloads').innerHTML = dlItems.join('');
+    }
+
     try {
       setProgress('업로드 중…', 0.7);
       const { id, shareUrl } = await createSession();
@@ -398,17 +409,11 @@ async function finish() {
       $('#done-title').textContent = '휴대폰으로 QR을 찍어주세요';
 
     } catch (e) {
-      // 서버 없이 열었을 때: 태블릿에 직접 저장할 수 있게
+      // 업로드 실패: QR 숨기고 오류 메시지만 (다운로드 버튼은 위에서 이미 표시됨)
       console.error(e);
       $('#qr').style.display = 'none';
       $('#done-title').textContent = '서버에 올리지 못했어요';
-      const links = [`<a href="${photoUrl}" download="photobooth.jpg">사진 저장</a>`];
-      if (video) {
-        const vu = URL.createObjectURL(video.blob);
-        objectUrls.push(vu);
-        links.push(`<a href="${vu}" download="photobooth.${video.ext}">영상 저장</a>`);
-      }
-      $('#done-local').innerHTML = `${e.message}<br>${links.join('')}`;
+      $('#done-local').innerHTML = e.message;
     }
 
     show('done');
