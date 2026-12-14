@@ -1,6 +1,7 @@
 // 4×6 합성 (사진 / 영상 공용)
 
 import { LAYOUT, CELL_ASPECT } from './layout.js';
+import { applyFilter } from './filters.js';
 
 let overlayImg = null;
 
@@ -56,7 +57,7 @@ function dateText() {
  * @param videoFrames [drawable|null] 영상 스트립에 그릴 컷별 프레임 (null이면 사진)
  * @param mirror   결과 좌우반전
  */
-export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirror = false } = {}) {
+export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirror = false, filter = null } = {}) {
   const L = LAYOUT;
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -68,8 +69,10 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
     L.cells.forEach((c, i) => {
       const x = strip.x + c.x;
       const img = strip.kind === 'video' && videoFrames?.[i] ? videoFrames[i] : photos[i];
-      if (img) drawCover(ctx, img, x, c.y, c.w, c.h, mirror);
-      else {
+      if (img) {
+        drawCover(ctx, img, x, c.y, c.w, c.h, mirror);
+        if (filter) applyFilter(ctx, x, c.y, c.w, c.h, scale, filter);
+      } else {
         ctx.fillStyle = L.cellPlaceholder;
         ctx.fillRect(x, c.y, c.w, c.h);
       }
@@ -189,11 +192,11 @@ export function clipFramesAt(clips, t) {
 
 // ───────── 결과물 만들기 ─────────
 
-export async function renderPhoto(photos, { mirror, scale = 2 } = {}) {
+export async function renderPhoto(photos, { mirror, scale = 2, filter = null } = {}) {
   const c = document.createElement('canvas');
   c.width = LAYOUT.width * scale;
   c.height = LAYOUT.height * scale;
-  renderSheet(c.getContext('2d'), scale, { photos, mirror });
+  renderSheet(c.getContext('2d'), scale, { photos, mirror, filter });
   return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
 }
 
@@ -221,7 +224,7 @@ export async function renderVideo(photos, clips, opts = {}) {
   const longest = Math.max(...clips.map((k) => k?.duration || 0), 1000);
   const total = longest * loops;
   const draw = (ctx, scale, t) =>
-    renderSheet(ctx, scale, { photos, videoFrames: clipFramesAt(clips, t), mirror: opts.mirror });
+    renderSheet(ctx, scale, { photos, videoFrames: clipFramesAt(clips, t), mirror: opts.mirror, filter: opts.filter });
 
   if (webCodecsAvailable()) {
     try {

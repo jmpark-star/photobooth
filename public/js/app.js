@@ -60,6 +60,7 @@ let reviewRaf = 0;
 let previewRaf = 0;
 let returnTimer = 0;
 let objectUrls = [];
+let selectedFilter = '없음';
 
 // ───────── 카메라 소스 ─────────
 async function closeSource() {
@@ -293,6 +294,7 @@ async function enterReview() {
       photos,
       videoFrames: clipFramesAt(clips, performance.now() - t0),
       mirror: settings.resultMirror,
+      filter: selectedFilter,
     });
     reviewRaf = requestAnimationFrame(loop);
   };
@@ -361,13 +363,14 @@ async function finish() {
   const mirror = settings.resultMirror;
   try {
     setProgress('사진 만드는 중…', 0.05);
-    const photoBlob = await renderPhoto(photos, { mirror });
+    const photoBlob = await renderPhoto(photos, { mirror, filter: selectedFilter });
 
     setProgress('영상 만드는 중…', 0.1);
     let video = null;
     try {
       video = await renderVideo(photos, clips, {
         mirror,
+        filter: selectedFilter,
         onProgress: (p) => setProgress('영상 만드는 중…', 0.1 + p * 0.6),
       });
     } catch (e) {
@@ -553,3 +556,11 @@ loadOverlay();
 updateStatus();
 if (qs.has('settings')) openSettings();
 window.__booth = { settings, get source() { return source; } }; // 디버그용
+
+// ───────── 필터 선택 ─────────
+document.querySelectorAll('.fpick').forEach((b) =>
+  b.addEventListener('click', () => {
+    selectedFilter = b.dataset.f;
+    document.querySelectorAll('.fpick').forEach((x) => x.classList.toggle('on', x === b));
+  })
+);
