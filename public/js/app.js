@@ -396,7 +396,7 @@ async function finish() {
       setProgress('완료!', 1);
       drawQr($('#qr'), shareUrl);
       $('#done-title').textContent = '휴대폰으로 QR을 찍어주세요';
-      $('#done-url').textContent = shareUrl;
+
     } catch (e) {
       // 서버 없이 열었을 때: 태블릿에 직접 저장할 수 있게
       console.error(e);
