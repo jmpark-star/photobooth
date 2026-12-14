@@ -522,7 +522,9 @@ $('#btn-settings-close').addEventListener('click', () => {
 
 function readUploadFields() {
   settings.apiBase = $('#s-apiBase').value.trim();
-  settings.apiKey = $('#s-apiKey').value.trim();
+  // 붙여넣기할 때 섞여 들어오는 공백/줄바꿈 제거
+  settings.apiKey = $('#s-apiKey').value.replace(/\s+/g, '');
+  $('#s-apiKey').value = settings.apiKey;
 }
 
 $('#btn-test-upload').addEventListener('click', async () => {
@@ -534,7 +536,7 @@ $('#btn-test-upload').addEventListener('click', async () => {
     await createSession();
     out.textContent = `✅ 연결됨 (${apiBase() || location.origin})`;
   } catch (e) {
-    out.textContent = '❌ ' + e.message;
+    out.textContent = `❌ ${e.message} · 입력한 키 ${settings.apiKey.length}자`;
   }
 });
 

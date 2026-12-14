@@ -27,7 +27,7 @@ export const LAYOUT = {
     y: 1530,
     h: 270,
     title: 'PHOTO BOOTH', // 임시 문구
-    showDate: true,
+    showDate: false,
     color: '#222222',
     font: "'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
   },
