@@ -316,7 +316,10 @@ async function createSession() {
   } catch {
     throw new Error('업로드 서버에 연결할 수 없어요 (인터넷/주소 확인)');
   }
-  if (res.status === 401) throw new Error('업로드 키가 틀렸어요 (설정 확인)');
+  if (res.status === 401) {
+    if (!settings.apiKey) throw new Error('업로드 키가 비어 있어요 (⚙ 길게 → 업로드 키 입력 → 닫기)');
+    throw new Error(`업로드 키가 서버와 달라요 (입력한 키 ${settings.apiKey.length}자)`);
+  }
   if (!res.ok) throw new Error(`세션 생성 실패 (${res.status})`);
   return res.json();
 }
@@ -536,7 +539,7 @@ $('#btn-test-upload').addEventListener('click', async () => {
     await createSession();
     out.textContent = `✅ 연결됨 (${apiBase() || location.origin})`;
   } catch (e) {
-    out.textContent = `❌ ${e.message} · 입력한 키 ${settings.apiKey.length}자`;
+    out.textContent = `❌ ${e.message}`;
   }
 });
 

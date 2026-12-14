@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const profile = mkdtempSync(path.join(tmpdir(), 'booth-smoke-'));
 const chrome = spawn(CHROME, [
   '--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`,
-  '--window-size=1600,1000', '--autoplay-policy=no-user-gesture-required', 'about:blank',
+  `--window-size=${process.env.SIZE || '1600,1000'}`, '--autoplay-policy=no-user-gesture-required', 'about:blank',
 ]);
 
 let ws;
