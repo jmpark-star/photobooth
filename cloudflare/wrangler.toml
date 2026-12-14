@@ -1,0 +1,13 @@
+name = "photobooth-api"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# 배포 전: npx wrangler kv namespace create BOOTH  → 나온 id를 아래에 붙여넣기
+[[kv_namespaces]]
+binding = "BOOTH"
+id = "9dc1073950874df982c3fa898e6a6531"
+
+[vars]
+TTL_DAYS = "7"   # 업로드 후 며칠 뒤 자동 삭제
+
+# 업로드 키(비밀): npx wrangler secret put BOOTH_KEY

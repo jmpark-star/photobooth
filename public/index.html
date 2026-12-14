@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#f6f3ef">
+  <title>Photo Booth</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- 1. 시작 화면 -->
+  <section id="home" class="screen active">
+    <div class="home-inner" id="start-area">
+      <div class="logo">PHOTO<br>BOOTH</div>
+      <div class="sub">4 cuts · photo &amp; video</div>
+      <div class="start-btn">화면을 터치해서 시작</div>
+    </div>
+    <div class="status" id="status">카메라 확인 중…</div>
+    <button class="gear" id="gear" title="설정 (길게 누르기)">⚙︎<span>길게</span></button>
+  </section>
+
+  <!-- 2. 촬영 화면 -->
+  <section id="shoot" class="screen">
+    <div class="shoot-main">
+      <div class="preview-wrap">
+        <canvas id="preview"></canvas>
+        <div class="shot-count" id="shot-count">1 / 4</div>
+        <div class="countdown" id="countdown"></div>
+        <div class="rec-dot" id="rec-dot">● REC</div>
+        <div class="flash" id="flash"></div>
+      </div>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+  </section>
+
+  <!-- 3. 확인 화면 -->
+  <section id="review" class="screen">
+    <div class="review-inner">
+      <canvas id="review-canvas"></canvas>
+      <div class="review-side">
+        <h2>마음에 드시나요?</h2>
+        <p>왼쪽은 사진, 오른쪽은 각 컷의 영상이에요.</p>
+        <button class="btn primary" id="btn-finish">완료하고 QR 받기</button>
+        <button class="btn" id="btn-retake">다시 찍기</button>
+        <button class="btn ghost" id="btn-cancel">처음으로</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 처리 중 -->
+  <section id="process" class="screen">
+    <div class="process-inner">
+      <div class="spinner"></div>
+      <div class="process-text" id="process-text">만드는 중…</div>
+      <div class="bar"><div id="process-bar"></div></div>
+    </div>
+  </section>
+
+  <!-- 5. QR -->
+  <section id="done" class="screen">
+    <div class="done-inner">
+      <img id="done-photo" alt="">
+      <div class="done-side">
+        <h2 id="done-title">휴대폰으로 QR을 찍어주세요</h2>
+        <canvas id="qr"></canvas>
+        <div class="done-url" id="done-url"></div>
+        <div class="done-local" id="done-local"></div>
+        <button class="btn primary" id="btn-home">처음으로 <span id="return-timer"></span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <div class="modal" id="settings">
+    <div class="panel">
+      <h2>설정</h2>
+
+      <label class="row-label">카메라 소스</label>
+      <div class="seg" id="source-seg">
+        <button data-v="canon">Canon USB</button>
+        <button data-v="webcam">웹캠</button>
+        <button data-v="test">테스트 패턴</button>
+      </div>
+      <div class="canon-box">
+        <button class="btn small" id="btn-connect">Canon 카메라 연결</button>
+        <span id="canon-state" class="hint"></span>
+      </div>
+
+      <div class="grid">
+        <label>카운트다운(초)<input type="number" id="s-countdown" min="1" max="20"></label>
+        <label>컷 영상 길이(초)<input type="number" id="s-clipSeconds" min="1" max="8" step="0.5"></label>
+        <label>컷 사이 쉬는 시간(초)<input type="number" id="s-gap" min="0" max="10" step="0.5"></label>
+        <label>QR 화면 자동 복귀(초)<input type="number" id="s-autoReturn" min="10" max="600"></label>
+        <label class="wide">하단 문구 (임시)<input type="text" id="s-title"></label>
+        <label class="check"><input type="checkbox" id="s-previewMirror"> 촬영 미리보기 좌우반전(거울)</label>
+        <label class="check"><input type="checkbox" id="s-resultMirror"> 결과물 좌우반전</label>
+        <label class="wide">업로드 서버 주소<input type="url" id="s-apiBase" autocomplete="off" spellcheck="false"></label>
+        <label class="wide">업로드 키<input type="password" id="s-apiKey" autocomplete="off"></label>
+      </div>
+      <div class="canon-box" style="margin-top:12px">
+        <button class="btn small" id="btn-test-upload">업로드 연결 테스트</button>
+        <span id="upload-state" class="hint" style="margin:0"></span>
+      </div>
+
+      <div class="hint" id="env-info"></div>
+
+      <div class="panel-actions">
+        <button class="btn primary" id="btn-settings-close">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="vendor/qrcode.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

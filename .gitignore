@@ -1,0 +1,7 @@
+node_modules/
+sessions/
+tools/shots/
+cloudflare/.dev.vars
+cloudflare/.wrangler/
+.wrangler/
+.env

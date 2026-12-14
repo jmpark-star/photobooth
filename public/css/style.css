@@ -1,0 +1,110 @@
+:root {
+  --bg: #f6f3ef;
+  --ink: #222;
+  --muted: #8a8580;
+  --card: #fff;
+  --accent: #ff6b6b;
+  --radius: 20px;
+  font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); overflow: hidden; user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+.screen { position: fixed; inset: 0; display: none; }
+.screen.active { display: flex; }
+
+/* ── 시작 ── */
+#home { align-items: center; justify-content: center; }
+.home-inner { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vmin; }
+.logo { font-size: 14vmin; font-weight: 900; line-height: .9; text-align: center; letter-spacing: -.02em; }
+.sub { color: var(--muted); font-size: 3vmin; letter-spacing: .2em; text-transform: uppercase; }
+.start-btn { margin-top: 6vmin; padding: 3vmin 7vmin; border-radius: 999px; background: var(--ink); color: #fff; font-size: 4vmin; font-weight: 700; animation: pulse 1.8s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.05); } }
+.status { position: absolute; left: 3vmin; bottom: 3vmin; font-size: 2.2vmin; color: var(--muted); background: rgba(255,255,255,.7); padding: 1vmin 2vmin; border-radius: 999px; }
+.status.ok::before { content: '● '; color: #2bb673; }
+.status.warn::before { content: '● '; color: #f0a020; }
+.gear { position: absolute; right: 2vmin; bottom: 2vmin; border: 0; background: transparent; font-size: 4vmin; color: #bbb; display: flex; flex-direction: column; align-items: center; }
+.gear span { font-size: 1.4vmin; }
+
+/* ── 촬영 ── */
+#shoot { background: #111; color: #fff; align-items: center; justify-content: center; }
+.shoot-main { display: flex; gap: 2vmin; width: 100%; height: 100%; padding: 2vmin; align-items: center; justify-content: center; }
+.preview-wrap { position: relative; flex: 1; height: 100%; display: flex; align-items: center; justify-content: center; }
+#preview { width: 100%; height: 100%; display: block; }
+.shot-count { position: absolute; top: 2vmin; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,.5); padding: 1vmin 3vmin; border-radius: 999px; font-size: 3vmin; font-weight: 700; }
+.countdown { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 30vmin; font-weight: 900; text-shadow: 0 0 4vmin rgba(0,0,0,.5); pointer-events: none; }
+.countdown.tick { animation: pop .9s ease-out; }
+@keyframes pop { 0% { transform: scale(1.4); opacity: 0; } 20% { opacity: 1; } 100% { transform: scale(1); opacity: .85; } }
+.rec-dot { position: absolute; top: 2vmin; right: 2vmin; color: var(--accent); font-weight: 700; font-size: 2.2vmin; opacity: 0; }
+.rec-dot.on { opacity: 1; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.flash.go { animation: flash .5s ease-out; }
+@keyframes flash { 0% { opacity: 1; } 100% { opacity: 0; } }
+.thumbs { display: flex; flex-direction: column; gap: 1.5vmin; height: 100%; justify-content: center; }
+.thumbs .t { width: 18vmin; aspect-ratio: 3/2; border-radius: 1vmin; background: #2a2a2a; border: 2px dashed #444; overflow: hidden; }
+.thumbs .t.now { border-color: var(--accent); }
+.thumbs .t img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+@media (orientation: portrait) {
+  .shoot-main { flex-direction: column; }
+  .preview-wrap { width: 100%; height: auto; flex: 1; }
+  .thumbs { flex-direction: row; height: auto; }
+  .thumbs .t { width: 20vw; }
+}
+
+/* ── 확인 / 완료 ── */
+#review, #done, #process { align-items: center; justify-content: center; }
+.review-inner, .done-inner { display: flex; gap: 5vmin; align-items: center; justify-content: center; height: 100%; padding: 4vmin; }
+#review-canvas, #done-photo { height: 90vh; max-width: 60vw; aspect-ratio: 2/3; border-radius: 8px; box-shadow: 0 1vmin 5vmin rgba(0,0,0,.15); background: #fff; object-fit: contain; }
+.review-side, .done-side { display: flex; flex-direction: column; gap: 2vmin; min-width: 32vmin; max-width: 50vmin; }
+.review-side h2, .done-side h2 { margin: 0; font-size: 4.2vmin; }
+.review-side p { margin: 0 0 2vmin; color: var(--muted); font-size: 2.4vmin; }
+#qr { width: 40vmin; height: 40vmin; background: #fff; border-radius: 2vmin; padding: 2vmin; image-rendering: pixelated; }
+.done-url { font-size: 1.8vmin; color: var(--muted); word-break: break-all; }
+.done-local { font-size: 2.2vmin; }
+.done-local a { display: inline-block; margin: .5vmin 1vmin .5vmin 0; color: var(--ink); }
+
+@media (orientation: portrait) {
+  .review-inner, .done-inner { flex-direction: column; }
+  #review-canvas, #done-photo { height: 55vh; max-width: 90vw; }
+}
+
+.btn { border: 2px solid var(--ink); background: transparent; border-radius: 999px; padding: 2.2vmin 4vmin; font-size: 2.8vmin; font-weight: 700; }
+.btn.primary { background: var(--ink); color: #fff; }
+.btn.ghost { border-color: transparent; color: var(--muted); }
+.btn.small { padding: 1.2vmin 2.5vmin; font-size: 2.2vmin; }
+
+/* ── 처리 중 ── */
+.process-inner { display: flex; flex-direction: column; align-items: center; gap: 3vmin; }
+.spinner { width: 10vmin; height: 10vmin; border-radius: 50%; border: 1.2vmin solid #ddd; border-top-color: var(--ink); animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.process-text { font-size: 3.5vmin; font-weight: 700; }
+.bar { width: 50vmin; height: 1.2vmin; background: #e3ded8; border-radius: 999px; overflow: hidden; }
+#process-bar { height: 100%; width: 0; background: var(--ink); transition: width .2s; }
+
+/* ── 설정 ── */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: none; align-items: center; justify-content: center; z-index: 10; }
+.modal.open { display: flex; }
+.panel { background: #fff; border-radius: var(--radius); padding: 3vmin 4vmin; width: min(720px, 92vw); max-height: 92vh; overflow: auto; user-select: text; }
+.panel h2 { margin: 0 0 2vmin; }
+.row-label { font-weight: 700; font-size: 15px; }
+.seg { display: flex; margin: 8px 0 12px; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.seg button { flex: 1; border: 0; background: #fff; padding: 12px; font-size: 15px; }
+.seg button.on { background: var(--ink); color: #fff; }
+.canon-box { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 20px; }
+.grid label { display: flex; flex-direction: column; font-size: 14px; gap: 6px; }
+.grid label.wide { grid-column: 1 / -1; }
+.grid label.check { flex-direction: row; align-items: center; grid-column: 1 / -1; font-size: 15px; }
+.grid input[type=number], .grid input[type=text], .grid input[type=url], .grid input[type=password] { font: inherit; padding: 10px; border: 1px solid #ccc; border-radius: 10px; }
+.grid input[type=checkbox] { width: 22px; height: 22px; }
+.hint { color: var(--muted); font-size: 13px; line-height: 1.5; margin-top: 12px; white-space: pre-line; }
+.panel-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+.panel .btn { font-size: 16px; padding: 12px 24px; }
+
+.toast { position: fixed; left: 50%; top: 3vmin; transform: translate(-50%, -200%); background: #222; color: #fff; padding: 14px 22px; border-radius: 14px; font-size: 16px; max-width: 90vw; transition: transform .3s; z-index: 20; }
+.toast.show { transform: translate(-50%, 0); }
+.toast.err { background: #c0392b; }
