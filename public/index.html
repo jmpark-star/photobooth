@@ -11,10 +11,11 @@
 
   <!-- 1. 시작 화면 -->
   <section id="home" class="screen active">
-    <div class="home-inner" id="start-area">
+    <div class="home-inner">
       <div class="logo">PHOTO<br>BOOTH</div>
       <div class="sub">4 cuts · photo &amp; video</div>
-      <div class="start-btn">화면을 터치해서 시작</div>
+      <div class="pick-title">프레임을 골라서 시작하세요</div>
+      <div class="choices" id="layout-choices"></div>
     </div>
     <div class="status" id="status">카메라 확인 중…</div>
     <button class="gear" id="gear" title="설정 (길게 누르기)">⚙︎<span>길게</span></button>
@@ -92,12 +93,6 @@
       <div class="canon-box">
         <button class="btn small" id="btn-connect">Canon 카메라 연결</button>
         <span id="canon-state" class="hint"></span>
-      </div>
-
-      <label class="row-label">결과물 모양</label>
-      <div class="seg" id="layout-seg">
-        <button data-v="portrait">세로 (스트립 2장)</button>
-        <button data-v="landscape">가로 (2×2)</button>
       </div>
 
       <div class="grid">

@@ -471,13 +471,42 @@ async function keepAwake() {
   } catch {}
 }
 
-$('#start-area').addEventListener('click', async () => {
+function buildLayoutChoices() {
+  const box = $('#layout-choices');
+  box.innerHTML = '';
+  for (const [id, L] of Object.entries(LAYOUTS)) {
+    const btn = document.createElement('button');
+    btn.className = `choice ${id}`;
+    const thumb = document.createElement('div');
+    thumb.className = 'thumb';
+    const n = L.overlayScope === 'strip' ? L.strips.length : 1;
+    for (let i = 0; i < n; i++) {
+      const img = new Image();
+      img.src = L.overlay;
+      img.alt = '';
+      thumb.appendChild(img);
+    }
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = L.label;
+    const desc = document.createElement('div');
+    desc.className = 'desc';
+    desc.textContent = L.desc;
+    btn.append(thumb, label, desc);
+    btn.addEventListener('click', () => startFromHome(id));
+    box.appendChild(btn);
+  }
+}
+
+function startFromHome(layoutId) {
+  settings.layout = layoutId;
+  applyLayout();
   keepAwake();
   if (!document.fullscreenElement && document.documentElement.requestFullscreen && !qs.has('nofs')) {
     document.documentElement.requestFullscreen().catch(() => {});
   }
   runSession();
-});
+}
 
 $('#btn-retake').addEventListener('click', () => runSession());
 $('#btn-finish').addEventListener('click', () => finish());
@@ -498,7 +527,6 @@ function openSettings() {
   const m = $('#settings');
   m.classList.add('open');
   document.querySelectorAll('#source-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.source));
-  document.querySelectorAll('#layout-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.layout));
   for (const k of ['countdown', 'clipSeconds', 'gap', 'autoReturn', 'apiBase', 'apiKey']) $(`#s-${k}`).value = settings[k];
   $('#s-apiBase').placeholder = DEFAULT_API_BASE || '(비우면 이 서버로 업로드)';
   $('#upload-state').textContent = '';
@@ -518,15 +546,6 @@ document.querySelectorAll('#source-seg button').forEach((b) =>
     document.querySelectorAll('#source-seg button').forEach((x) => x.classList.toggle('on', x === b));
     await closeSource();
     updateStatus();
-  })
-);
-
-document.querySelectorAll('#layout-seg button').forEach((b) =>
-  b.addEventListener('click', () => {
-    settings.layout = b.dataset.v;
-    saveSettings();
-    applyLayout();
-    document.querySelectorAll('#layout-seg button').forEach((x) => x.classList.toggle('on', x === b));
   })
 );
 
@@ -581,6 +600,7 @@ $('#btn-test-upload').addEventListener('click', async () => {
 
 // ───────── 시작 ─────────
 applyLayout();
+buildLayoutChoices();
 loadOverlay();
 updateStatus();
 if (qs.has('settings')) openSettings();

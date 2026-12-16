@@ -77,7 +77,7 @@ try {
   await sleep(1500);
   await shot('1-home');
 
-  await evaluate(`document.querySelector('#start-area').click()`);
+  await evaluate(`document.querySelector('.choice.${process.env.LAYOUT || 'portrait'}').click()`);
   await sleep(1700);
   await shot('2-shoot');
 

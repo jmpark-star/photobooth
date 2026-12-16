@@ -8,6 +8,8 @@ const cell = (x, y, w, h) => ({ x: x - BLEED, y: y - BLEED, w: w + BLEED * 2, h:
 export const LAYOUTS = {
   // 세로형: 2×6 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상). frame-portrait.png = 스트립 1장(600×1800)
   portrait: {
+    label: '세로형',
+    desc: '스트립 2장 · 사진 + 영상',
     width: 1200,
     height: 1800,
     background: '#ffffff',
@@ -25,6 +27,8 @@ export const LAYOUTS = {
 
   // 가로형: 6×4, 2×2 격자. 사진 파일은 정지 컷, 영상 파일은 같은 판에서 각 컷이 움직임
   landscape: {
+    label: '가로형',
+    desc: '2×2 격자',
     width: 1800,
     height: 1200,
     background: '#ffffff',
