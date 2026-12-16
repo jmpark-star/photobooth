@@ -1,9 +1,8 @@
-// SODA 꾸안꾸 스타일 필터 프리셋
-// LUT(채널별 256값 변환표) + 채도 조정 + 비네팅
+// 꾸안꾸 필터 프리셋 (LUT 기반)
 
 const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : (v + 0.5) | 0);
 
-// lift: 검정 올리기(0~1), gain: 전체 밝기 배수, gamma: 중간톤 밝기(>1 밝아짐)
+// lift: 검정 올리기(0~1), gain: 전체 밝기 배수, gamma: 중간톤 곡선(>1 밝아짐)
 function makeLUT(lift, gain, gamma) {
   const lut = new Uint8Array(256);
   for (let i = 0; i < 256; i++) {
@@ -16,25 +15,9 @@ function makeLUT(lift, gain, gamma) {
   return lut;
 }
 
-export const FILTER_NAMES = ['없음', '소다', '뽀얀', '맑음', '봄'];
+export const FILTER_NAMES = ['없음', '맑음', '무드', '흑백'];
 
 const PRESETS = {
-  // 밝고 자연스러운, 살짝 따뜻한 — SODA 기본 느낌
-  소다: {
-    rLUT: makeLUT(0.045, 1.04, 1.03),
-    gLUT: makeLUT(0.035, 1.02, 1.01),
-    bLUT: makeLUT(0.025, 1.00, 0.99),
-    sat: 0.90,
-    vignette: 0.10,
-  },
-  // 뽀얗고 아련한 — 검정 크게 올려 흰 안개 낀 느낌
-  뽀얀: {
-    rLUT: makeLUT(0.08, 1.07, 1.10),
-    gLUT: makeLUT(0.075, 1.06, 1.08),
-    bLUT: makeLUT(0.08, 1.05, 1.07),
-    sat: 0.78,
-    vignette: 0.04,
-  },
   // 차갑고 맑은, 파랑 살짝 더
   맑음: {
     rLUT: makeLUT(0.02, 1.01, 0.98),
@@ -42,28 +25,41 @@ const PRESETS = {
     bLUT: makeLUT(0.045, 1.045, 1.03),
     sat: 0.93,
     vignette: 0.15,
+    blur: 0,
   },
-  // 따뜻한 봄 느낌 — 빨강 올리고 파랑 살짝 내림
-  봄: {
-    rLUT: makeLUT(0.06, 1.055, 1.07),
-    gLUT: makeLUT(0.04, 1.025, 1.03),
-    bLUT: makeLUT(0.02, 0.97, 0.94),
-    sat: 0.95,
+  // 밝기 +5 / 대비 -5 / 선명도 -10 / 온도 -5(쿨) / 빨강 +2
+  무드: {
+    rLUT: makeLUT(0.025, 1.010, 1.03), // 온도 -5(R 소폭 하락) + 빨강 +2 → 거의 중립
+    gLUT: makeLUT(0.018, 1.025, 1.01),
+    bLUT: makeLUT(0.022, 1.045, 1.03), // 파랑 올려 쿨 톤
+    sat: 0.93,
     vignette: 0.08,
+    blur: 0.5, // 선명도 -10 → ctx.filter blur 로 처리
+  },
+  // 흑백: 채도 0, 살짝 대비 있는 클래식 B&W
+  흑백: {
+    rLUT: makeLUT(0.012, 0.98, 0.93),
+    gLUT: makeLUT(0.012, 1.02, 0.93), // 그린 채널 살짝 올려 자연스러운 B&W
+    bLUT: makeLUT(0.012, 0.94, 0.93),
+    sat: 0,
+    vignette: 0.18,
+    blur: 0,
   },
 };
 
+export function getFilterBlur(name) {
+  return (name && PRESETS[name]?.blur) || 0;
+}
+
 /**
- * canvas ctx의 특정 셀 영역에 필터를 적용합니다.
+ * canvas ctx의 특정 셀 영역에 필터 적용.
  * lx, ly, lw, lh: layout 좌표 (ctx.setTransform(scale,…) 기준)
- * scale: canvas 물리 픽셀 / layout 단위
  */
 export function applyFilter(ctx, lx, ly, lw, lh, scale, name) {
   if (!name || name === '없음') return;
   const preset = PRESETS[name];
   if (!preset) return;
 
-  // getImageData/putImageData 는 항상 canvas 물리 픽셀 좌표
   const px = Math.round(lx * scale);
   const py = Math.round(ly * scale);
   const pw = Math.max(1, Math.round(lw * scale));
@@ -91,7 +87,6 @@ export function applyFilter(ctx, lx, ly, lw, lh, scale, name) {
   }
   ctx.putImageData(id, px, py);
 
-  // 비네팅: transform(scale)이 살아있으므로 layout 좌표로 그림
   if (preset.vignette > 0) {
     const cx = lx + lw / 2;
     const cy = ly + lh / 2;

@@ -1,7 +1,7 @@
 // 4×6 합성 (사진 / 영상 공용)
 
 import { LAYOUT, CELL_ASPECT } from './layout.js';
-import { applyFilter } from './filters.js';
+import { applyFilter, getFilterBlur } from './filters.js';
 
 let overlayImg = null;
 
@@ -65,12 +65,15 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
   ctx.fillStyle = L.background;
   ctx.fillRect(0, 0, L.width, L.height);
 
+  const blurPx = getFilterBlur(filter);
   for (const strip of L.strips) {
     L.cells.forEach((c, i) => {
       const x = strip.x + c.x;
       const img = strip.kind === 'video' && videoFrames?.[i] ? videoFrames[i] : photos[i];
       if (img) {
+        if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
         drawCover(ctx, img, x, c.y, c.w, c.h, mirror);
+        if (blurPx > 0) ctx.filter = 'none';
         if (filter) applyFilter(ctx, x, c.y, c.w, c.h, scale, filter);
       } else {
         ctx.fillStyle = L.cellPlaceholder;
