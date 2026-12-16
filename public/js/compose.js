@@ -49,10 +49,10 @@ export function drawCover(ctx, img, x, y, w, h, mirror = false) {
 }
 
 /**
- * @param ctx      2d context (캔버스 크기 = LAYOUT × scale)
- * @param scale    1 = 1200×1800
+ * @param ctx      2d context (캔버스 크기 = 레이아웃 크기 × scale)
+ * @param scale    1 = 레이아웃 원본 크기
  * @param photos   [ImageBitmap] 컷별 사진
- * @param videoFrames [drawable|null] 영상 스트립에 그릴 컷별 프레임 (null이면 사진)
+ * @param videoFrames [drawable|null] 영상 조각에 그릴 컷별 프레임 (null이면 사진)
  * @param mirror   결과 좌우반전
  */
 export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirror = false, filter = null, layout = LAYOUT } = {}) {
@@ -64,18 +64,20 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
   ctx.fillRect(0, 0, L.width, L.height);
 
   const blurPx = getFilterBlur(filter);
-  for (const strip of L.strips) {
+  const frame = overlays.get(L.overlay);
+  for (const piece of L.pieces) {
     L.cells.forEach((c, i) => {
-      const x = strip.x + c.x;
-      const img = strip.kind !== 'photo' && videoFrames?.[i] ? videoFrames[i] : photos[i];
+      const x = piece.x + c.x;
+      const y = piece.y + c.y;
+      const img = piece.kind !== 'photo' && videoFrames?.[i] ? videoFrames[i] : photos[i];
       if (img) {
         if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
-        drawCover(ctx, img, x, c.y, c.w, c.h, mirror);
+        drawCover(ctx, img, x, y, c.w, c.h, mirror);
         if (blurPx > 0) ctx.filter = 'none';
-        if (filter) applyFilter(ctx, x, c.y, c.w, c.h, scale, filter);
+        if (filter) applyFilter(ctx, x, y, c.w, c.h, scale, filter);
       } else {
         ctx.fillStyle = L.cellPlaceholder;
-        ctx.fillRect(x, c.y, c.w, c.h);
+        ctx.fillRect(x, y, c.w, c.h);
       }
     });
 
@@ -85,28 +87,25 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `700 56px ${f.font}`;
-      ctx.fillText(f.title, strip.x + L.stripWidth / 2, f.y + f.h / 2);
+      ctx.fillText(f.title, piece.x + L.pieceWidth / 2, piece.y + f.y + f.h / 2);
     }
 
-    const frame = overlays.get(L.overlay);
-    if (frame && L.overlayScope === 'strip') ctx.drawImage(frame, strip.x, 0, L.stripWidth, L.height);
+    if (frame) ctx.drawImage(frame, piece.x, piece.y, L.pieceWidth, L.pieceHeight);
   }
 
-  if (L.cutLine && L.strips.length > 1) {
+  if (L.cutLine && L.pieces.length > 1) {
     ctx.strokeStyle = 'rgba(0,0,0,.15)';
     ctx.lineWidth = 2;
     ctx.setLineDash([12, 12]);
-    for (const s of L.strips.slice(1)) {
+    for (const p of L.pieces.slice(1)) {
       ctx.beginPath();
-      ctx.moveTo(s.x, 0);
-      ctx.lineTo(s.x, L.height);
+      ctx.moveTo(p.x, p.y);
+      ctx.lineTo(p.x, p.y + L.pieceHeight);
       ctx.stroke();
     }
     ctx.setLineDash([]);
   }
 
-  const sheetFrame = overlays.get(L.overlay);
-  if (sheetFrame && L.overlayScope === 'sheet') ctx.drawImage(sheetFrame, 0, 0, L.width, L.height);
   ctx.restore();
 }
 
@@ -192,7 +191,7 @@ export function clipFramesAt(clips, t) {
 
 // ───────── 결과물 만들기 ─────────
 
-export async function renderPhoto(photos, { mirror, scale = 2, filter = null } = {}) {
+export async function renderPhoto(photos, { mirror, scale = LAYOUT.photoScale, filter = null } = {}) {
   const c = document.createElement('canvas');
   c.width = LAYOUT.width * scale;
   c.height = LAYOUT.height * scale;

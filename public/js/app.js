@@ -41,7 +41,7 @@ function applyLayout() {
   const landscape = settings.layout === 'landscape';
   document.body.classList.toggle('layout-landscape', landscape);
   $('#review-hint').textContent = landscape
-    ? '사진은 그대로, 영상은 각 컷이 움직이는 모습이에요.'
+    ? '위는 사진, 아래는 각 컷이 움직이는 영상이에요.'
     : '왼쪽은 사진, 오른쪽은 각 컷의 영상이에요.';
 }
 

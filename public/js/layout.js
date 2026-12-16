@@ -1,10 +1,10 @@
-// ───────── 4×6 레이아웃 정의 ─────────
-// 프레임 PNG(투명 구멍)를 맨 위에 덮어씌우고, 사진은 구멍 뒤에 깔립니다.
+// ───────── 레이아웃 정의 ─────────
+// 한 장의 결과물은 "조각(piece)" 여러 개로 이루어집니다. 사진 조각은 정지 사진, 영상 조각은 각 컷이 움직여요.
+// 프레임 PNG(투명 구멍)는 조각마다 맨 위에 덮고, 사진은 구멍 뒤에 깔립니다.
 // 구멍 좌표는 PNG의 투명 영역을 측정한 값이고, 테두리 밑으로 4px 더 깔아 틈이 안 보이게 했습니다.
 
-const BLEED_X = 6;
-const BLEED_Y = 4; // 3:2 비율이 유지되도록 가로:세로 = 3:2로 넓힘
-const cell = (x, y, w, h) => ({ x: x - BLEED_X, y: y - BLEED_Y, w: w + BLEED_X * 2, h: h + BLEED_Y * 2 });
+const BLEED = 4;
+const cell = (x, y, w, h) => ({ x: x - BLEED, y: y - BLEED, w: w + BLEED * 2, h: h + BLEED * 2 });
 
 export const LAYOUTS = {
   // 기본형: 프레임 없이 흰 배경 + 하단 문구(시작 화면에서 입력). 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상)
@@ -14,11 +14,12 @@ export const LAYOUTS = {
     width: 1200,
     height: 1800,
     background: '#ffffff',
-    strips: [
-      { x: 0, kind: 'photo' },
-      { x: 600, kind: 'video' },
+    pieces: [
+      { x: 0, y: 0, kind: 'photo' },
+      { x: 600, y: 0, kind: 'video' },
     ],
-    stripWidth: 600,
+    pieceWidth: 600,
+    pieceHeight: 1800,
     cells: [
       { x: 30, y: 30, w: 540, h: 360 },
       { x: 30, y: 410, w: 540, h: 360 },
@@ -35,41 +36,47 @@ export const LAYOUTS = {
     cellPlaceholder: '#eeeeee',
     cutLine: true,
     overlay: null,
+    photoScale: 2,
     videoWidth: 800,
   },
 
-  // 세로형: 2×6 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상). frame-portrait.png = 스트립 1장(600×1800)
+  // 세로형: 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상). frame-portrait.png = 스트립 1장(600×1800)
   portrait: {
     label: 'SAP STAR 세로',
     desc: '스트립 2장 · 사진 + 영상',
     width: 1200,
     height: 1800,
     background: '#ffffff',
-    strips: [
-      { x: 0, kind: 'photo' },
-      { x: 600, kind: 'video' },
+    pieces: [
+      { x: 0, y: 0, kind: 'photo' },
+      { x: 600, y: 0, kind: 'video' },
     ],
-    stripWidth: 600,
-    cells: [cell(75, 190, 450, 300), cell(75, 550, 450, 300), cell(75, 910, 450, 300), cell(75, 1270, 450, 300)],
+    pieceWidth: 600,
+    pieceHeight: 1800,
+    cells: [cell(46, 192, 507, 315), cell(46, 548, 507, 317), cell(46, 912, 507, 316), cell(46, 1268, 507, 317)],
     cellPlaceholder: '#eeeeee',
     overlay: 'assets/frame-portrait.png',
-    overlayScope: 'strip',
+    photoScale: 2,
     videoWidth: 800,
   },
 
-  // 가로형: 6×4, 2×2 격자. 사진 파일은 정지 컷, 영상 파일은 같은 판에서 각 컷이 움직임
+  // 가로형: 2×2 프레임(1800×1200)을 위아래로 겹친 한 장 (위 = 사진, 아래 = 각 컷 영상)
   landscape: {
     label: 'SAP STAR 가로',
-    desc: '2×2 격자',
+    desc: '2×2 · 위 사진 / 아래 영상',
     width: 1800,
-    height: 1200,
+    height: 2400,
     background: '#ffffff',
-    strips: [{ x: 0, kind: 'both' }],
-    stripWidth: 1800,
-    cells: [cell(131, 100, 719, 480), cell(949, 100, 721, 480), cell(131, 620, 719, 479), cell(949, 620, 721, 479)],
+    pieces: [
+      { x: 0, y: 0, kind: 'photo' },
+      { x: 0, y: 1200, kind: 'video' },
+    ],
+    pieceWidth: 1800,
+    pieceHeight: 1200,
+    cells: [cell(137, 191, 742, 393), cell(920, 192, 742, 390), cell(137, 622, 742, 421), cell(920, 622, 742, 421)],
     cellPlaceholder: '#eeeeee',
     overlay: 'assets/frame-landscape.png',
-    overlayScope: 'sheet',
+    photoScale: 1.4,
     videoWidth: 1200,
   },
 };

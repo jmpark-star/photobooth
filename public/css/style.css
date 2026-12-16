@@ -28,7 +28,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .choice:active { transform: scale(.97); }
 .choice canvas { display: block; border-radius: .6vmin; }
 .choice.tall canvas { height: 28vmin; width: auto; }
-.choice.wide canvas { width: 36vmin; height: auto; }
 .choice .label { font-size: 3vmin; font-weight: 800; margin-top: .8vmin; }
 .choice .desc { font-size: 2vmin; color: var(--muted); }
 .status { position: absolute; left: 3vmin; bottom: 3vmin; font-size: 2.2vmin; color: var(--muted); background: rgba(255,255,255,.7); padding: 1vmin 2vmin; border-radius: 999px; }
@@ -85,11 +84,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #review-canvas, #done-photo { height: 55vh; max-width: 90vw; }
 }
 
-/* 가로형(6×4) 결과물 */
-.layout-landscape #review-canvas, .layout-landscape #done-photo { height: auto; width: min(62vw, 135vh); max-width: none; max-height: 90vh; aspect-ratio: 3/2; }
-@media (orientation: portrait) {
-  .layout-landscape #review-canvas, .layout-landscape #done-photo { width: 90vw; max-height: 55vh; }
-}
+/* 가로형: 2×2 프레임을 위아래로 겹친 3:4 한 장 */
+.layout-landscape #review-canvas, .layout-landscape #done-photo { aspect-ratio: 3/4; }
 
 .btn { border: 2px solid var(--ink); background: transparent; border-radius: 999px; padding: 2.2vmin 4vmin; font-size: 2.8vmin; font-weight: 700; }
 .btn.primary { background: var(--ink); color: #fff; }
@@ -99,7 +95,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* ── 처리 중 ── */
 .process-inner { display: flex; flex-direction: column; align-items: center; gap: 3vmin; }
 #process-canvas { height: 55vh; max-width: 80vw; aspect-ratio: 2/3; border-radius: 8px; box-shadow: 0 1vmin 5vmin rgba(0,0,0,.15); background: #fff; }
-.layout-landscape #process-canvas { height: auto; width: min(55vw, 100vh); max-height: 55vh; aspect-ratio: 3/2; max-width: none; }
+.layout-landscape #process-canvas { aspect-ratio: 3/4; }
 .process-text { font-size: 3.5vmin; font-weight: 700; }
 .bar { width: 50vmin; height: 1.2vmin; background: #e3ded8; border-radius: 999px; overflow: hidden; }
 #process-bar { height: 100%; width: 0; background: var(--ink); transition: width .2s; }
