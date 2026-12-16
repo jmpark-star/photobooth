@@ -14,7 +14,8 @@ const DEFAULTS = {
   clipSeconds: 3,
   gap: 1.5,
   autoReturn: 60,
-  layout: 'portrait', // portrait(세로 2스트립) | landscape(가로 2×2)
+  title: 'PHOTO BOOTH', // 기본형 하단 문구
+  layout: 'basic', // basic | portrait | landscape
   previewMirror: true,
   resultMirror: false,
   apiBase: '', // 비우면 config.js의 DEFAULT_API_BASE 사용
@@ -30,8 +31,12 @@ for (const k of Object.keys(DEFAULTS)) {
 }
 const saveSettings = () => localStorage.setItem('booth.settings', JSON.stringify(settings));
 
+function applyTitle() {
+  LAYOUTS.basic.footer.title = settings.title;
+}
+
 function applyLayout() {
-  if (!LAYOUTS[settings.layout]) settings.layout = 'portrait';
+  if (!LAYOUTS[settings.layout]) settings.layout = 'basic';
   setLayout(settings.layout);
   const landscape = settings.layout === 'landscape';
   document.body.classList.toggle('layout-landscape', landscape);
@@ -476,16 +481,11 @@ function buildLayoutChoices() {
   box.innerHTML = '';
   for (const [id, L] of Object.entries(LAYOUTS)) {
     const btn = document.createElement('button');
-    btn.className = `choice ${id}`;
-    const thumb = document.createElement('div');
-    thumb.className = 'thumb';
-    const n = L.overlayScope === 'strip' ? L.strips.length : 1;
-    for (let i = 0; i < n; i++) {
-      const img = new Image();
-      img.src = L.overlay;
-      img.alt = '';
-      thumb.appendChild(img);
-    }
+    btn.className = `choice ${id} ${L.height >= L.width ? 'tall' : 'wide'}`;
+    const thumb = document.createElement('canvas');
+    thumb.dataset.layout = id;
+    thumb.width = Math.round(L.width / 4);
+    thumb.height = Math.round(L.height / 4);
     const label = document.createElement('div');
     label.className = 'label';
     label.textContent = L.label;
@@ -496,7 +496,23 @@ function buildLayoutChoices() {
     btn.addEventListener('click', () => startFromHome(id));
     box.appendChild(btn);
   }
+  drawChoiceThumbs();
 }
+
+// 프레임 카드 미리보기 (사진 자리는 회색). 문구를 바꾸면 다시 그림
+function drawChoiceThumbs() {
+  document.querySelectorAll('#layout-choices canvas').forEach((c) => {
+    const L = LAYOUTS[c.dataset.layout];
+    renderSheet(c.getContext('2d'), c.width / L.width, { layout: L });
+  });
+}
+
+$('#home-title').addEventListener('input', (e) => {
+  settings.title = e.target.value;
+  saveSettings();
+  applyTitle();
+  drawChoiceThumbs();
+});
 
 function startFromHome(layoutId) {
   settings.layout = layoutId;
@@ -599,9 +615,11 @@ $('#btn-test-upload').addEventListener('click', async () => {
 });
 
 // ───────── 시작 ─────────
+applyTitle();
 applyLayout();
+$('#home-title').value = settings.title;
 buildLayoutChoices();
-loadOverlay();
+loadOverlay().then(drawChoiceThumbs);
 updateStatus();
 if (qs.has('settings')) openSettings();
 window.__booth = { settings, get source() { return source; } }; // 디버그용

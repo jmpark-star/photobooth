@@ -55,8 +55,8 @@ export function drawCover(ctx, img, x, y, w, h, mirror = false) {
  * @param videoFrames [drawable|null] 영상 스트립에 그릴 컷별 프레임 (null이면 사진)
  * @param mirror   결과 좌우반전
  */
-export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirror = false, filter = null } = {}) {
-  const L = LAYOUT;
+export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirror = false, filter = null, layout = LAYOUT } = {}) {
+  const L = layout;
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingQuality = 'high';
@@ -79,8 +79,30 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
       }
     });
 
+    const f = L.footer;
+    if (f?.title) {
+      ctx.fillStyle = f.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 56px ${f.font}`;
+      ctx.fillText(f.title, strip.x + L.stripWidth / 2, f.y + f.h / 2);
+    }
+
     const frame = overlays.get(L.overlay);
     if (frame && L.overlayScope === 'strip') ctx.drawImage(frame, strip.x, 0, L.stripWidth, L.height);
+  }
+
+  if (L.cutLine && L.strips.length > 1) {
+    ctx.strokeStyle = 'rgba(0,0,0,.15)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([12, 12]);
+    for (const s of L.strips.slice(1)) {
+      ctx.beginPath();
+      ctx.moveTo(s.x, 0);
+      ctx.lineTo(s.x, L.height);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
   }
 
   const sheetFrame = overlays.get(L.overlay);

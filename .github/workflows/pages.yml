@@ -24,6 +24,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Pages는 파일을 10분간 캐시해서, 배포 직후 태블릿이 옛 파일과 새 파일을 섞어 불러올 수 있음.
+      # 배포마다 파일 주소 뒤에 ?v=<커밋> 을 붙여 항상 같은 버전끼리만 쓰게 한다.
+      - name: Stamp build version
+        run: |
+          V=${GITHUB_SHA::8}
+          sed -i -E "s#(from '\./[A-Za-z]+\.js)'#\1?v=$V'#; s#(import\('\.\./vendor/mp4-muxer\.mjs)'#\1?v=$V'#" public/js/*.js
+          sed -i -E "s#(src=\"js/app\.js)\"#\1?v=$V\"#; s#(src=\"vendor/qrcode\.js)\"#\1?v=$V\"#; s#(href=\"css/style\.css)\"#\1?v=$V\"#" public/index.html
+          grep -rn "?v=$V" public | wc -l
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
