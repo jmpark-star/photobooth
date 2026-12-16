@@ -2,8 +2,9 @@
 // 프레임 PNG(투명 구멍)를 맨 위에 덮어씌우고, 사진은 구멍 뒤에 깔립니다.
 // 구멍 좌표는 PNG의 투명 영역을 측정한 값이고, 테두리 밑으로 4px 더 깔아 틈이 안 보이게 했습니다.
 
-const BLEED = 4;
-const cell = (x, y, w, h) => ({ x: x - BLEED, y: y - BLEED, w: w + BLEED * 2, h: h + BLEED * 2 });
+const BLEED_X = 6;
+const BLEED_Y = 4; // 3:2 비율이 유지되도록 가로:세로 = 3:2로 넓힘
+const cell = (x, y, w, h) => ({ x: x - BLEED_X, y: y - BLEED_Y, w: w + BLEED_X * 2, h: h + BLEED_Y * 2 });
 
 export const LAYOUTS = {
   // 기본형: 프레임 없이 흰 배경 + 하단 문구(시작 화면에서 입력). 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상)
@@ -49,7 +50,7 @@ export const LAYOUTS = {
       { x: 600, kind: 'video' },
     ],
     stripWidth: 600,
-    cells: [cell(66, 193, 467, 332), cell(66, 567, 467, 320), cell(66, 940, 467, 293), cell(66, 1274, 467, 331)],
+    cells: [cell(75, 190, 450, 300), cell(75, 550, 450, 300), cell(75, 910, 450, 300), cell(75, 1270, 450, 300)],
     cellPlaceholder: '#eeeeee',
     overlay: 'assets/frame-portrait.png',
     overlayScope: 'strip',
@@ -65,7 +66,7 @@ export const LAYOUTS = {
     background: '#ffffff',
     strips: [{ x: 0, kind: 'both' }],
     stripWidth: 1800,
-    cells: [cell(86, 180, 799, 404), cell(915, 180, 799, 404), cell(85, 621, 800, 433), cell(915, 621, 799, 433)],
+    cells: [cell(131, 100, 719, 480), cell(949, 100, 721, 480), cell(131, 620, 719, 479), cell(949, 620, 721, 479)],
     cellPlaceholder: '#eeeeee',
     overlay: 'assets/frame-landscape.png',
     overlayScope: 'sheet',
