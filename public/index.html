@@ -40,7 +40,7 @@
       <canvas id="review-canvas"></canvas>
       <div class="review-side">
         <h2>마음에 드시나요?</h2>
-        <p>왼쪽은 사진, 오른쪽은 각 컷의 영상이에요.</p>
+        <p id="review-hint">왼쪽은 사진, 오른쪽은 각 컷의 영상이에요.</p>
         <div class="filter-row" id="filter-row">
           <button class="fpick on" data-f="없음">없음</button>
           <button class="fpick" data-f="맑음">맑음</button>
@@ -94,12 +94,17 @@
         <span id="canon-state" class="hint"></span>
       </div>
 
+      <label class="row-label">결과물 모양</label>
+      <div class="seg" id="layout-seg">
+        <button data-v="portrait">세로 (스트립 2장)</button>
+        <button data-v="landscape">가로 (2×2)</button>
+      </div>
+
       <div class="grid">
         <label>카운트다운(초)<input type="number" id="s-countdown" min="1" max="20"></label>
         <label>컷 영상 길이(초)<input type="number" id="s-clipSeconds" min="1" max="8" step="0.5"></label>
         <label>컷 사이 쉬는 시간(초)<input type="number" id="s-gap" min="0" max="10" step="0.5"></label>
         <label>QR 화면 자동 복귀(초)<input type="number" id="s-autoReturn" min="10" max="600"></label>
-        <label class="wide">하단 문구 (임시)<input type="text" id="s-title"></label>
         <label class="check"><input type="checkbox" id="s-previewMirror"> 촬영 미리보기 좌우반전(거울)</label>
         <label class="check"><input type="checkbox" id="s-resultMirror"> 결과물 좌우반전</label>
         <label class="wide">업로드 서버 주소<input type="url" id="s-apiBase" autocomplete="off" spellcheck="false"></label>

@@ -1,41 +1,47 @@
-// ───────── 4×6 레이아웃 정의 (1200×1800px = 300dpi 기준) ─────────
-// 나중에 프레임/문구가 정해지면 이 파일만 고치면 됩니다.
-//
-// overlay: 1200×1800 투명 PNG를 public/assets/ 에 넣고 경로를 적으면 맨 위에 덮어씌웁니다.
+// ───────── 4×6 레이아웃 정의 ─────────
+// 프레임 PNG(투명 구멍)를 맨 위에 덮어씌우고, 사진은 구멍 뒤에 깔립니다.
+// 구멍 좌표는 PNG의 투명 영역을 측정한 값이고, 테두리 밑으로 4px 더 깔아 틈이 안 보이게 했습니다.
 
-export const LAYOUT = {
-  width: 1200,
-  height: 1800,
-  background: '#ffffff',
+const BLEED = 4;
+const cell = (x, y, w, h) => ({ x: x - BLEED, y: y - BLEED, w: w + BLEED * 2, h: h + BLEED * 2 });
 
-  // 왼쪽 스트립은 사진, 오른쪽 스트립은 각 컷의 영상
-  strips: [
-    { x: 0, kind: 'photo' },
-    { x: 600, kind: 'video' },
-  ],
-  stripWidth: 600,
-
-  // 스트립 안에서의 사진 칸 위치 (3:2, 카메라 비율과 동일)
-  cells: [
-    { x: 30, y: 30, w: 540, h: 360 },
-    { x: 30, y: 410, w: 540, h: 360 },
-    { x: 30, y: 790, w: 540, h: 360 },
-    { x: 30, y: 1170, w: 540, h: 360 },
-  ],
-
-  footer: {
-    y: 1530,
-    h: 270,
-    title: 'PHOTO BOOTH', // 임시 문구
-    showDate: false,
-    color: '#222222',
-    font: "'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif",
+export const LAYOUTS = {
+  // 세로형: 2×6 스트립 2장 (왼쪽 사진 / 오른쪽 각 컷 영상). frame-portrait.png = 스트립 1장(600×1800)
+  portrait: {
+    width: 1200,
+    height: 1800,
+    background: '#ffffff',
+    strips: [
+      { x: 0, kind: 'photo' },
+      { x: 600, kind: 'video' },
+    ],
+    stripWidth: 600,
+    cells: [cell(66, 193, 467, 332), cell(66, 567, 467, 320), cell(66, 940, 467, 293), cell(66, 1274, 467, 331)],
+    cellPlaceholder: '#eeeeee',
+    overlay: 'assets/frame-portrait.png',
+    overlayScope: 'strip',
+    videoWidth: 800,
   },
 
-  cellPlaceholder: '#eeeeee',
-  cutLine: true, // 두 스트립 사이 점선
-  overlay: null, // 예: 'assets/frame.png'
+  // 가로형: 6×4, 2×2 격자. 사진 파일은 정지 컷, 영상 파일은 같은 판에서 각 컷이 움직임
+  landscape: {
+    width: 1800,
+    height: 1200,
+    background: '#ffffff',
+    strips: [{ x: 0, kind: 'both' }],
+    stripWidth: 1800,
+    cells: [cell(86, 180, 799, 404), cell(915, 180, 799, 404), cell(85, 621, 800, 433), cell(915, 621, 799, 433)],
+    cellPlaceholder: '#eeeeee',
+    overlay: 'assets/frame-landscape.png',
+    overlayScope: 'sheet',
+    videoWidth: 1200,
+  },
 };
 
-export const SHOTS = LAYOUT.cells.length;
-export const CELL_ASPECT = LAYOUT.cells[0].w / LAYOUT.cells[0].h;
+export let LAYOUT = LAYOUTS.portrait;
+export function setLayout(id) {
+  LAYOUT = LAYOUTS[id] || LAYOUTS.portrait;
+}
+
+export const SHOTS = 4;
+export const CELL_ASPECT = 3 / 2; // 카메라(80D) 원본 비율. 칸에 맞춰 자르는 건 그릴 때 처리

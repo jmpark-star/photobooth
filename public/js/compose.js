@@ -1,20 +1,24 @@
 // 4×6 합성 (사진 / 영상 공용)
 
-import { LAYOUT, CELL_ASPECT } from './layout.js';
+import { LAYOUT, LAYOUTS, CELL_ASPECT } from './layout.js';
 import { applyFilter, getFilterBlur } from './filters.js';
 
-let overlayImg = null;
+const overlays = new Map();
 
 export async function loadOverlay() {
-  if (!LAYOUT.overlay) return;
-  const img = new Image();
-  img.src = LAYOUT.overlay;
-  try {
-    await img.decode();
-    overlayImg = img;
-  } catch {
-    console.warn('overlay 이미지를 불러오지 못했어요:', LAYOUT.overlay);
-  }
+  await Promise.all(
+    Object.values(LAYOUTS).map(async (L) => {
+      if (!L.overlay || overlays.has(L.overlay)) return;
+      const img = new Image();
+      img.src = L.overlay;
+      try {
+        await img.decode();
+        overlays.set(L.overlay, img);
+      } catch {
+        console.warn('프레임 이미지를 불러오지 못했어요:', L.overlay);
+      }
+    })
+  );
 }
 
 function sizeOf(img) {
@@ -44,12 +48,6 @@ export function drawCover(ctx, img, x, y, w, h, mirror = false) {
   ctx.restore();
 }
 
-function dateText() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())}`;
-}
-
 /**
  * @param ctx      2d context (캔버스 크기 = LAYOUT × scale)
  * @param scale    1 = 1200×1800
@@ -69,7 +67,7 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
   for (const strip of L.strips) {
     L.cells.forEach((c, i) => {
       const x = strip.x + c.x;
-      const img = strip.kind === 'video' && videoFrames?.[i] ? videoFrames[i] : photos[i];
+      const img = strip.kind !== 'photo' && videoFrames?.[i] ? videoFrames[i] : photos[i];
       if (img) {
         if (blurPx > 0) ctx.filter = `blur(${blurPx}px)`;
         drawCover(ctx, img, x, c.y, c.w, c.h, mirror);
@@ -81,35 +79,12 @@ export function renderSheet(ctx, scale, { photos = [], videoFrames = null, mirro
       }
     });
 
-    const f = L.footer;
-    const cx = strip.x + L.stripWidth / 2;
-    ctx.fillStyle = f.color;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = `700 56px ${f.font}`;
-    ctx.fillText(f.title, cx, f.y + f.h * (f.showDate ? 0.4 : 0.5));
-    if (f.showDate) {
-      ctx.font = `400 30px ${f.font}`;
-      ctx.globalAlpha = 0.6;
-      ctx.fillText(dateText(), cx, f.y + f.h * 0.66);
-      ctx.globalAlpha = 1;
-    }
+    const frame = overlays.get(L.overlay);
+    if (frame && L.overlayScope === 'strip') ctx.drawImage(frame, strip.x, 0, L.stripWidth, L.height);
   }
 
-  if (L.cutLine && L.strips.length > 1) {
-    ctx.strokeStyle = 'rgba(0,0,0,.15)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([12, 12]);
-    for (const s of L.strips.slice(1)) {
-      ctx.beginPath();
-      ctx.moveTo(s.x, 0);
-      ctx.lineTo(s.x, L.height);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-  }
-
-  if (overlayImg) ctx.drawImage(overlayImg, 0, 0, L.width, L.height);
+  const sheetFrame = overlays.get(L.overlay);
+  if (sheetFrame && L.overlayScope === 'sheet') ctx.drawImage(sheetFrame, 0, 0, L.width, L.height);
   ctx.restore();
 }
 
@@ -222,7 +197,7 @@ export function videoMimes() {
 //  2순위: MediaRecorder (WebCodecs 없는 브라우저용, 실시간 녹화)
 // 800×1200: 태블릿 H.264 하드웨어 인코더 한계 안쪽 크기
 export async function renderVideo(photos, clips, opts = {}) {
-  const width = opts.width || 800;
+  const width = opts.width || LAYOUT.videoWidth;
   const loops = opts.loops || 2;
   const longest = Math.max(...clips.map((k) => k?.duration || 0), 1000);
   const total = longest * loops;

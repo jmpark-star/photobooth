@@ -1,4 +1,4 @@
-import { LAYOUT, SHOTS } from './layout.js';
+import { LAYOUT, LAYOUTS, SHOTS, setLayout } from './layout.js';
 import { CanonSource, WebcamSource, TestSource } from './sources.js';
 import { webUsbAvailable, requestCanon, findPairedCanon } from './canon.js';
 import {
@@ -14,7 +14,7 @@ const DEFAULTS = {
   clipSeconds: 3,
   gap: 1.5,
   autoReturn: 60,
-  title: LAYOUT.footer.title,
+  layout: 'portrait', // portrait(세로 2스트립) | landscape(가로 2×2)
   previewMirror: true,
   resultMirror: false,
   apiBase: '', // 비우면 config.js의 DEFAULT_API_BASE 사용
@@ -29,8 +29,16 @@ for (const k of Object.keys(DEFAULTS)) {
   settings[k] = typeof DEFAULTS[k] === 'number' ? Number(v) : typeof DEFAULTS[k] === 'boolean' ? v === '1' || v === 'true' : v;
 }
 const saveSettings = () => localStorage.setItem('booth.settings', JSON.stringify(settings));
-const applyTitle = () => (LAYOUT.footer.title = settings.title);
-applyTitle();
+
+function applyLayout() {
+  if (!LAYOUTS[settings.layout]) settings.layout = 'portrait';
+  setLayout(settings.layout);
+  const landscape = settings.layout === 'landscape';
+  document.body.classList.toggle('layout-landscape', landscape);
+  $('#review-hint').textContent = landscape
+    ? '사진은 그대로, 영상은 각 컷이 움직이는 모습이에요.'
+    : '왼쪽은 사진, 오른쪽은 각 컷의 영상이에요.';
+}
 
 // ───────── 유틸 ─────────
 const $ = (s) => document.querySelector(s);
@@ -286,9 +294,10 @@ async function enterReview() {
     const r = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.round(r.width * dpr);
-    if (canvas.width !== w) {
+    const h = Math.round((w * LAYOUT.height) / LAYOUT.width);
+    if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
-      canvas.height = Math.round((w * LAYOUT.height) / LAYOUT.width);
+      canvas.height = h;
     }
     renderSheet(ctx, canvas.width / LAYOUT.width, {
       photos,
@@ -478,7 +487,8 @@ function openSettings() {
   const m = $('#settings');
   m.classList.add('open');
   document.querySelectorAll('#source-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.source));
-  for (const k of ['countdown', 'clipSeconds', 'gap', 'autoReturn', 'title', 'apiBase', 'apiKey']) $(`#s-${k}`).value = settings[k];
+  document.querySelectorAll('#layout-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.layout));
+  for (const k of ['countdown', 'clipSeconds', 'gap', 'autoReturn', 'apiBase', 'apiKey']) $(`#s-${k}`).value = settings[k];
   $('#s-apiBase').placeholder = DEFAULT_API_BASE || '(비우면 이 서버로 업로드)';
   $('#upload-state').textContent = '';
   for (const k of ['previewMirror', 'resultMirror']) $(`#s-${k}`).checked = settings[k];
@@ -497,6 +507,15 @@ document.querySelectorAll('#source-seg button').forEach((b) =>
     document.querySelectorAll('#source-seg button').forEach((x) => x.classList.toggle('on', x === b));
     await closeSource();
     updateStatus();
+  })
+);
+
+document.querySelectorAll('#layout-seg button').forEach((b) =>
+  b.addEventListener('click', () => {
+    settings.layout = b.dataset.v;
+    saveSettings();
+    applyLayout();
+    document.querySelectorAll('#layout-seg button').forEach((x) => x.classList.toggle('on', x === b));
   })
 );
 
@@ -523,11 +542,9 @@ $('#btn-settings-close').addEventListener('click', () => {
     const v = Number($(`#s-${k}`).value);
     if (!Number.isNaN(v)) settings[k] = v;
   }
-  settings.title = $('#s-title').value || DEFAULTS.title;
   for (const k of ['previewMirror', 'resultMirror']) settings[k] = $(`#s-${k}`).checked;
   readUploadFields();
   saveSettings();
-  applyTitle();
   $('#settings').classList.remove('open');
 });
 
@@ -552,6 +569,7 @@ $('#btn-test-upload').addEventListener('click', async () => {
 });
 
 // ───────── 시작 ─────────
+applyLayout();
 loadOverlay();
 updateStatus();
 if (qs.has('settings')) openSettings();

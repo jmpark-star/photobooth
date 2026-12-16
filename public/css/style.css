@@ -76,6 +76,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #review-canvas, #done-photo { height: 55vh; max-width: 90vw; }
 }
 
+/* 가로형(6×4) 결과물 */
+.layout-landscape #review-canvas, .layout-landscape #done-photo { height: auto; width: min(62vw, 135vh); max-width: none; max-height: 90vh; aspect-ratio: 3/2; }
+@media (orientation: portrait) {
+  .layout-landscape #review-canvas, .layout-landscape #done-photo { width: 90vw; max-height: 55vh; }
+}
+
 .btn { border: 2px solid var(--ink); background: transparent; border-radius: 999px; padding: 2.2vmin 4vmin; font-size: 2.8vmin; font-weight: 700; }
 .btn.primary { background: var(--ink); color: #fff; }
 .btn.ghost { border-color: transparent; color: var(--muted); }

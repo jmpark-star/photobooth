@@ -8,6 +8,6 @@ binding = "BOOTH"
 id = "9dc1073950874df982c3fa898e6a6531"
 
 [vars]
-TTL_DAYS = "7"   # 업로드 후 며칠 뒤 자동 삭제
+TTL_DAYS = "3"   # 업로드 후 며칠 뒤 자동 삭제
 
 # 업로드 키(비밀): npx wrangler secret put BOOTH_KEY
