@@ -89,8 +89,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* ── 처리 중 ── */
 .process-inner { display: flex; flex-direction: column; align-items: center; gap: 3vmin; }
-.spinner { width: 10vmin; height: 10vmin; border-radius: 50%; border: 1.2vmin solid #ddd; border-top-color: var(--ink); animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
+#process-canvas { height: 55vh; max-width: 80vw; aspect-ratio: 2/3; border-radius: 8px; box-shadow: 0 1vmin 5vmin rgba(0,0,0,.15); background: #fff; }
+.layout-landscape #process-canvas { height: auto; width: min(55vw, 100vh); max-height: 55vh; aspect-ratio: 3/2; max-width: none; }
 .process-text { font-size: 3.5vmin; font-weight: 700; }
 .bar { width: 50vmin; height: 1.2vmin; background: #e3ded8; border-radius: 999px; overflow: hidden; }
 #process-bar { height: 100%; width: 0; background: var(--ink); transition: width .2s; }

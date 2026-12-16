@@ -64,7 +64,7 @@ let busy = false;
 let photos = [];
 let rawClips = [];
 let clips = [];
-let reviewRaf = 0;
+let stopSheet = () => {};
 let previewRaf = 0;
 let returnTimer = 0;
 let objectUrls = [];
@@ -219,7 +219,7 @@ function flash() {
 
 // ───────── 세션 정리 ─────────
 function clearSession() {
-  cancelAnimationFrame(reviewRaf);
+  stopSheet();
   photos.forEach((p) => p?.close?.());
   clips.forEach(releaseClip);
   photos = [];
@@ -287,27 +287,36 @@ async function enterReview() {
   clips = await Promise.all(rawClips.map(decodeClip));
   warmUpEncoder();
   show('review');
-  const canvas = $('#review-canvas');
+  stopSheet();
+  stopSheet = startSheetLoop($('#review-canvas'), 2);
+}
+
+// 결과물(사진 스트립 + 움직이는 컷 영상)을 캔버스에 계속 그려 보여줌
+function startSheetLoop(canvas, maxDpr) {
   const ctx = canvas.getContext('2d');
   const t0 = performance.now();
+  let raf = 0;
   const loop = () => {
     const r = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
     const w = Math.round(r.width * dpr);
     const h = Math.round((w * LAYOUT.height) / LAYOUT.width);
-    if (canvas.width !== w || canvas.height !== h) {
+    if (w > 0 && (canvas.width !== w || canvas.height !== h)) {
       canvas.width = w;
       canvas.height = h;
     }
-    renderSheet(ctx, canvas.width / LAYOUT.width, {
-      photos,
-      videoFrames: clipFramesAt(clips, performance.now() - t0),
-      mirror: settings.resultMirror,
-      filter: selectedFilter,
-    });
-    reviewRaf = requestAnimationFrame(loop);
+    if (canvas.width > 0) {
+      renderSheet(ctx, canvas.width / LAYOUT.width, {
+        photos,
+        videoFrames: clipFramesAt(clips, performance.now() - t0),
+        mirror: settings.resultMirror,
+        filter: selectedFilter,
+      });
+    }
+    raf = requestAnimationFrame(loop);
   };
   loop();
+  return () => cancelAnimationFrame(raf);
 }
 
 // ───────── 결과물 생성 + 업로드 ─────────
@@ -367,8 +376,9 @@ function drawQr(canvas, text) {
 }
 
 async function finish() {
-  cancelAnimationFrame(reviewRaf);
+  stopSheet();
   show('process');
+  stopSheet = startSheetLoop($('#process-canvas'), 1);
   const mirror = settings.resultMirror;
   try {
     setProgress('사진 만드는 중…', 0.05);
@@ -428,6 +438,7 @@ async function finish() {
       $('#done-local').innerHTML = e.message;
     }
 
+    stopSheet();
     show('done');
     startReturnTimer();
   } catch (e) {
