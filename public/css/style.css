@@ -123,3 +123,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast { position: fixed; left: 50%; top: 3vmin; transform: translate(-50%, -200%); background: #222; color: #fff; padding: 14px 22px; border-radius: 14px; font-size: 16px; max-width: 90vw; transition: transform .3s; z-index: 20; }
 .toast.show { transform: translate(-50%, 0); }
 .toast.err { background: #c0392b; }
+
+/* 카메라 선택은 설정 창에서만 표시 */
+#webcam-box { margin-bottom: 16px; }
+#webcam-box [hidden], #webcam-box[hidden] { display: none !important; }
+#s-webcam-device { font: inherit; padding: 10px; border: 1px solid #ccc; border-radius: 10px; min-width: 0; width: 100%; background: #fff; color: var(--ink); }
+#webcam-check-preview { display: block; margin-top: 8px; max-width: 100%; height: auto; border-radius: 10px; }

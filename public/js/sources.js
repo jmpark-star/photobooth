@@ -1,106 +1,38 @@
-// 영상 소스: Canon(USB) / 웹캠 / 테스트 패턴
+// 영상 소스: Canon HDMI 캡처보드 / 웹캠 / 테스트 패턴
 // 공통 인터페이스:
 //   frame      : 최신 미리보기 프레임 (drawImage 가능한 객체)
 //   frameId    : 프레임이 바뀔 때마다 증가
 //   start(), stop()
 //   capturePhoto() → ImageBitmap (사진 1장)
 
-import { CanonCamera } from './canon.js';
-
 const PHOTO_MAX_W = 1620; // 결과 사진에서 한 칸 최대 폭(540) × 3
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function blobToBitmap(blob, maxW) {
-  const probe = await createImageBitmap(blob);
-  if (probe.width <= maxW) return probe;
-  probe.close();
-  return createImageBitmap(blob, { resizeWidth: maxW, resizeQuality: 'high' });
-}
-
-export class CanonSource {
-  constructor(device) {
-    this.kind = 'canon';
-    this.cam = new CanonCamera(device);
-    this.frame = null;
-    this.frameId = 0;
-    this.running = false;
-    this.onError = null;
+// HDMI 캡처보드는 브라우저에 공개된 videoinput으로만 접근 가능.
+export async function listVideoInputs(requestPermission = false) {
+  const media = navigator.mediaDevices;
+  if (!media?.enumerateDevices || !media?.getUserMedia) {
+    throw new Error('카메라 API 사용 불가: HTTPS 연결과 브라우저 권한을 확인하세요.');
   }
-
-  get label() {
-    return this.cam.name;
-  }
-
-  async connect() {
-    await this.cam.connect();
-  }
-
-  async start() {
-    if (this.running) return;
-    await this.cam.startLiveView();
-    this.running = true;
-    this._loop();
-    this._eventLoop();
-  }
-
-  async _loop() {
-    let fails = 0;
-    while (this.running) {
-      try {
-        const blob = await this.cam.getLiveViewFrame();
-        if (blob) {
-          const bmp = await createImageBitmap(blob);
-          const old = this.frame;
-          this.frame = bmp;
-          this.frameId++;
-          if (old && old.close) old.close();
-          fails = 0;
-        } else {
-          await sleep(40);
-        }
-      } catch (e) {
-        fails++;
-        if (fails > 20) {
-          this.running = false;
-          this.onError?.(e);
-          return;
-        }
-        await sleep(100);
-      }
+  let devices = (await media.enumerateDevices()).filter(d => d.kind === 'videoinput');
+  if (requestPermission && (!devices.length || devices.some(d => !d.label || !d.deviceId))) {
+    let probe;
+    try {
+      probe = await media.getUserMedia({ video: true, audio: false });
+      devices = (await media.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    } finally {
+      probe?.getTracks().forEach(t => t.stop());
     }
   }
-
-  // 카메라 이벤트 큐를 주기적으로 비워줌 (안 비우면 일부 기종이 멈춤)
-  async _eventLoop() {
-    while (this.running) {
-      try {
-        await this.cam.pollEvents();
-      } catch {}
-      await sleep(1000);
-    }
-  }
-
-  async stop() {
-    this.running = false;
-    await this.cam.stopLiveView();
-  }
-
-  async capturePhoto() {
-    const blob = await this.cam.capture();
-    return blobToBitmap(blob, PHOTO_MAX_W);
-  }
-
-  async disconnect() {
-    this.running = false;
-    await this.cam.disconnect();
-  }
+  return devices;
 }
 
 export class WebcamSource {
-  constructor() {
-    this.kind = 'webcam';
-    this.label = '웹캠';
+  constructor(deviceId = '', kind = 'webcam') {
+    this.kind = kind;
+    this.deviceId = deviceId;
+    this.label = kind === 'hdmi' ? 'Canon HDMI' : '웹캠';
     this.video = document.createElement('video');
     this.video.muted = true;
     this.video.playsInline = true;
@@ -111,30 +43,66 @@ export class WebcamSource {
 
   async start() {
     if (this.stream) return;
-    this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1920 }, height: { ideal: 1280 }, facingMode: 'user' },
-      audio: false,
-    });
-    this.video.srcObject = this.stream;
-    await this.video.play();
-    this.frame = this.video;
-    const tick = () => {
-      if (!this.stream) return;
-      this.frameId++;
-      if (this.video.requestVideoFrameCallback) this.video.requestVideoFrameCallback(tick);
-      else setTimeout(tick, 33);
-    };
-    tick();
+    if (this.kind === 'hdmi' && !this.deviceId) {
+      throw new Error('설정(⚙ 길게)에서 Canon HDMI → 카메라 목록 확인 → 캡처보드를 선택하세요.');
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('카메라 API 사용 불가: HTTPS 연결을 확인하세요.');
+    }
+    const video = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    // 선택한 장치를 정확하게 요청한다. 다른 카메라로 자동 대체하지 않는다.
+    if (this.deviceId) video.deviceId = { exact: this.deviceId };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      this.stream = stream;
+      const track = stream.getVideoTracks()[0];
+      this.label = track.label || (this.kind === 'hdmi' ? 'Canon HDMI' : '웹캠');
+      this.video.srcObject = stream;
+      await this.video.play();
+      const deadline = performance.now() + 5000;
+      while ((!this.video.videoWidth || !this.video.videoHeight || this.video.readyState < 2) && performance.now() < deadline) {
+        await sleep(100);
+      }
+      if (!this.video.videoWidth || !this.video.videoHeight || this.video.readyState < 2) {
+        throw new Error('카메라가 연결됐지만 영상이 들어오지 않아요. HDMI 신호와 다른 앱 실행 여부를 확인하세요.');
+      }
+      this.frame = this.video;
+      track.addEventListener('ended', () => {
+        if (this.stream === stream) this.stop();
+      });
+      const tick = () => {
+        if (this.stream !== stream) return;
+        this.frameId++;
+        if (this.video.requestVideoFrameCallback) this.video.requestVideoFrameCallback(tick);
+        else setTimeout(tick, 33);
+      };
+      tick();
+    } catch (e) {
+      await this.stop();
+      if (this.deviceId && ['NotFoundError', 'OverconstrainedError'].includes(e.name)) {
+        throw new Error('선택한 카메라가 연결되지 않았어요. 설정에서 장치 목록을 다시 확인하세요.');
+      }
+      if (e.name === 'NotReadableError') {
+        throw new Error('카메라를 열 수 없어요. Noir 등 카메라를 사용하는 앱을 완전히 종료하고 다시 시도하세요.');
+      }
+      throw e;
+    }
   }
 
   async stop() {
-    this.stream?.getTracks().forEach((t) => t.stop());
+    const stream = this.stream;
     this.stream = null;
     this.frame = null;
+    stream?.getTracks().forEach(t => t.stop());
+    this.video.pause();
+    this.video.srcObject = null;
   }
 
   async capturePhoto() {
     const v = this.video;
+    if (!this.stream || this.stream.getVideoTracks()[0]?.readyState !== 'live' || !this.frame || v.readyState < 2 || !v.videoWidth || !v.videoHeight) {
+      throw new Error('카메라 영상이 중단됐어요. 연결을 확인한 뒤 다시 촬영하세요.');
+    }
     const c = document.createElement('canvas');
     c.width = v.videoWidth;
     c.height = v.videoHeight;
