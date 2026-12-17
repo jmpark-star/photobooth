@@ -19,6 +19,8 @@ import android.util.Base64;
 import android.view.View;
 import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebChromeClient;
+import android.webkit.PermissionRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -53,8 +55,10 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://jmpark-star.github.io";
     private static final String ROOT = "/photobooth/";
-    private static final String PAGE = ORIGIN + ROOT + "?source=hdmi&nofs=1&android=1";
+    private static final String PAGE = ORIGIN + ROOT + "?nofs=1&android=2";
     private static final int CAMERA_PERMISSION = 31;
+    private static final int WEBCAM_PERMISSION = 32;
+    private PermissionRequest pendingWebcam;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService encoder = Executors.newSingleThreadExecutor();
     private final ExecutorService disk = Executors.newSingleThreadExecutor();
@@ -151,6 +155,23 @@ public final class MainActivity extends Activity {
                 return response("text/plain", 404, "Not Found", new byte[0], null);
             }
         });
+        // Only our HTTPS booth page may request video capture. Never grant audio or
+        // other WebView resources, and respect Android's runtime CAMERA permission.
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onPermissionRequest(PermissionRequest request) {
+                if (!validWebcamRequest(request)) { request.deny(); return; }
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                    return;
+                }
+                if (pendingWebcam != null) pendingWebcam.deny();
+                pendingWebcam = request;
+                requestPermissions(new String[]{Manifest.permission.CAMERA}, WEBCAM_PERMISSION);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest request) {
+                if (pendingWebcam == request) pendingWebcam = null;
+            }
+        });
         WebViewCompat.addWebMessageListener(web, "PhotoboothNative", Collections.singleton(ORIGIN),
             (view, data, origin, mainFrame, reply) -> {
                 if (!mainFrame || !trustedOrigin(origin) || !trustedPage(Uri.parse(view.getUrl() == null ? "" : view.getUrl()))) return;
@@ -159,6 +180,14 @@ public final class MainActivity extends Activity {
         web.loadUrl(PAGE);
     }
 
+    private boolean validWebcamRequest(PermissionRequest req) {
+        if (req == null || web == null || !trustedOrigin(req.getOrigin()) ||
+            !trustedPage(Uri.parse(web.getUrl() == null ? "" : web.getUrl()))) return false;
+        for (String resource : req.getResources()) {
+            if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) return true;
+        }
+        return false;
+    }
     private static boolean trustedOrigin(Uri url) {
         return url != null && "https".equals(url.getScheme()) &&
             "jmpark-star.github.io".equals(url.getHost()) && (url.getPort() == -1 || url.getPort() == 443);
@@ -219,6 +248,16 @@ public final class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(requestCode, permissions, grants);
+        if (requestCode == WEBCAM_PERMISSION) {
+            PermissionRequest pending = pendingWebcam;
+            pendingWebcam = null;
+            if (pending != null) {
+                if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED && validWebcamRequest(pending))
+                    pending.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                else pending.deny();
+            }
+            return;
+        }
         if (requestCode == CAMERA_PERMISSION && wanted) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) openHelper();
             else fail("카메라 권한을 허용해야 USB 영상을 읽을 수 있어요.");
@@ -408,6 +447,7 @@ public final class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean focus) { super.onWindowFocusChanged(focus); if (focus) immersive(); }
     @Override public void onStop() { super.onStop(); stopCamera("앱을 다시 열고 촬영하세요."); }
     @Override public void onDestroy() {
+        if (pendingWebcam != null) { pendingWebcam.deny(); pendingWebcam = null; }
         stopCamera("앱 종료"); encoder.shutdownNow();
         try { disk.execute(this::abortSave); } catch (Exception ignored) {}
         disk.shutdown();

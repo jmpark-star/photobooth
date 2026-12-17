@@ -1,6 +1,8 @@
 import { LAYOUT, LAYOUTS, SHOTS, setLayout } from './layout.js';
 import { WebcamSource, TestSource, listVideoInputs, NativeHdmiSource, isNativeHost, saveNativeBlob } from './sources.js';
 const nativeHost = isNativeHost();
+// v0.1.0 WebView lacked the permission callback; keep that installed APK's HDMI path intact.
+const nativeSupportsWebcam = nativeHost && new URLSearchParams(location.search).get('android') === '2';
 import {
   renderSheet, drawCover, ClipRecorder, decodeClip, releaseClip, clipFramesAt,
   renderPhoto, renderVideo, loadOverlay, warmUpEncoder,
@@ -33,7 +35,7 @@ for (const k of ['source', 'countdown', 'clipSeconds', 'gap', 'autoReturn', 'tit
   settings[k] = typeof DEFAULTS[k] === 'number' ? Number(v) : typeof DEFAULTS[k] === 'boolean' ? v === '1' || v === 'true' : v;
 }
 if (!['hdmi', 'webcam', 'test'].includes(settings.source)) settings.source = DEFAULTS.source;
-if (nativeHost && settings.source === 'webcam') settings.source = 'hdmi';
+if (nativeHost && !nativeSupportsWebcam && settings.source === 'webcam') settings.source = 'hdmi';
 const saveSettings = () => localStorage.setItem('booth.settings', JSON.stringify(settings));
 
 function applyTitle() {
@@ -87,7 +89,7 @@ async function closeSource() {
   await s.stop().catch(() => {});
 }
 
-const isVideoMode = () => !nativeHost && ['hdmi', 'webcam'].includes(settings.source);
+const isVideoMode = () => settings.source === 'webcam' ? (!nativeHost || nativeSupportsWebcam) : !nativeHost && settings.source === 'hdmi';
 const deviceSetting = (mode = settings.source) => mode === 'hdmi' ? 'hdmiDeviceId' : 'webcamDeviceId';
 
 async function ensureSource() {
@@ -536,7 +538,7 @@ const nativeState = document.createElement('div'); nativeState.className = 'hint
 const nativePreview = document.createElement('canvas'); nativePreview.hidden = true; nativePreview.style.width = '100%'; nativePreview.style.maxWidth = '480px';
 nativeBox.append(nativeTest, nativeState, nativePreview);
 $('#webcam-box').after(nativeBox);
-if (nativeHost) $('#source-seg button[data-v="webcam"]').style.display = 'none';
+if (nativeHost && !nativeSupportsWebcam) $('#source-seg button[data-v="webcam"]').style.display = 'none';
 nativeTest.addEventListener('click', async () => {
   if (webcamChecking) return;
   setWebcamChecking(true); nativeTest.disabled = true; nativePreview.hidden = true;
@@ -757,7 +759,7 @@ function openSettings() {
   $('#upload-state').textContent = '';
   for (const k of ['previewMirror', 'resultMirror']) $(`#s-${k}`).checked = settings[k];
   $('#env-info').textContent = [
-    nativeHost ? 'Android UVC 직접 연결 모드' : `브라우저 카메라 API: ${navigator.mediaDevices?.getUserMedia ? '사용 가능' : '사용 불가 (HTTPS 또는 카메라 권한 확인)'}`,
+    nativeHost ? (nativeSupportsWebcam ? 'Android UVC 직접 연결 / 웹캠 모드' : 'Android UVC 직접 연결 모드') : `브라우저 카메라 API: ${navigator.mediaDevices?.getUserMedia ? '사용 가능' : '사용 불가 (HTTPS 또는 카메라 권한 확인)'}`,
     `보안 컨텍스트: ${window.isSecureContext ? '예' : '아니오'}`,
     `주소: ${location.origin}`,
   ].join('\n');
