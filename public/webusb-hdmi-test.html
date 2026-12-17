@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HDMI USB 직접 접근 진단</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3ef;color:#222;font:16px/1.55 system-ui,sans-serif;padding:20px}main{max-width:640px;margin:auto;border-radius:20px;background:white;padding:24px;box-shadow:0 4px 24px #0001}h1{font-size:23px;margin:0 0 12px}p{margin:12px 0}button{font:600 16px system-ui;padding:14px;border-radius:12px;border:1px solid #222;background:#222;color:white;width:100%;cursor:pointer;margin:6px 0}button.secondary{background:white;color:#222}button:disabled{opacity:.5}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f3ef;padding:15px;border-radius:12px;font:14px/1.6 system-ui,sans-serif}a{color:#444}small{display:block;color:#555}
+</style>
+</head>
+<body><main>
+<h1>Canon HDMI · USB 직접 접근</h1>
+<p>HDMI 캡처보드를 연결하고 아래 버튼을 누른 뒤 <strong>USB3 PLUS Video / MACROSILICON</strong>을 선택하세요. Chrome의 WebUSB에서 영상 인터페이스를 직접 열 수 있는지 확인합니다.</p>
+<button id="probe">USB 캡처보드 확인</button>
+<pre id="report" aria-live="polite">대기 중</pre>
+<button id="copy" class="secondary" disabled>진단 결과 복사</button>
+<small>진단은 장치 정보와 인터페이스 접근 가능 여부만 확인합니다. 영상 촬영, 펌웨어 변경, 외부 전송은 하지 않습니다. 장치는 검사 후 닫습니다.</small>
+<p><a href="./">포토부스 돌아가기</a></p>
+</main>
+<script>
+'use strict';
+const start = document.querySelector('#probe');
+const copy = document.querySelector('#copy');
+const report = document.querySelector('#report');
+const lines = [];
+function add(s){lines.push(s);report.textContent=lines.join('\n');}
+function hex(n,w=2){return '0x'+Number(n).toString(16).padStart(w,'0');}
+function err(e){return (e.name||'Error')+': '+(e.message||String(e));}
+async function listCameras(){
+  if(!navigator.mediaDevices?.enumerateDevices){add('일반 카메라 API: 지원되지 않음');return;}
+  try {
+    const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    add('일반 카메라 목록: '+cams.length+'개');
+    for(const cam of cams)add('  '+(cam.label||'(이름 비공개)'));
+  }catch(e){add('일반 카메라 목록 오류: '+err(e));}
+}
+start.addEventListener('click',async()=>{
+  start.disabled=true;copy.disabled=true;lines.length=0;
+  add('WebUSB HDMI 직접 접근 진단 v1');
+  let dev;
+  try{
+    if(!window.isSecureContext || !navigator.usb?.requestDevice){
+      add('WebUSB API 없음. 이 브라우저는 직접 USB 연결 기능을 제공하지 않습니다.');
+      return;
+    }
+    add('WebUSB API 사용 가능. 장치 선택 창을 여는 중...');
+    // Known MacroSilicon vendor IDs and standard video-class devices.
+    dev=await navigator.usb.requestDevice({filters:[{vendorId:0x534d},{vendorId:0x345f},{classCode:0x0e}]});
+    add('선택: '+(dev.productName||'이름 없음')+' / '+(dev.manufacturerName||'제조사 이름 없음'));
+    add('VID:PID '+hex(dev.vendorId,4)+':'+hex(dev.productId,4));
+    const candidates=dev.configurations.filter(c=>c.interfaces.some(i=>i.alternates.some(a=>a.interfaceClass===0x0e)));
+    for(const config of dev.configurations){
+      add('구성 '+config.configurationValue);
+      for(const iface of config.interfaces){
+        for(const alt of iface.alternates){
+          const eps=alt.endpoints.map(e=>e.direction+' '+e.type+' #'+e.endpointNumber).join(', ');
+          add('  IF '+iface.interfaceNumber+' alt '+alt.alternateSetting+' class '+hex(alt.interfaceClass)+' subclass '+hex(alt.interfaceSubclass)+(eps?' | '+eps:''));
+        }
+      }
+    }
+    if(!candidates.length){add('UVC 영상 클래스(0x0e)가 공개되지 않음. 위 USB 장치 정보를 확인해야 합니다.');return;}
+    add('UVC 영상 인터페이스 확인. 실제 열기 시도...');
+    await dev.open();
+    if(!dev.configuration) await dev.selectConfiguration(candidates[0].configurationValue);
+    const video=dev.configuration.interfaces.filter(i=>i.alternates.some(a=>a.interfaceClass===0x0e));
+    if(!video.length){add('활성 구성에는 영상 인터페이스가 없음.');return;}
+    let success=0;
+    for(const iface of video){
+      try{
+        await dev.claimInterface(iface.interfaceNumber);
+        success++;
+        add('IF '+iface.interfaceNumber+' 접근 성공 (영상 수신 성공을 의미하는 것은 아님)');
+        await dev.releaseInterface(iface.interfaceNumber);
+      }catch(e){add('IF '+iface.interfaceNumber+' 접근 오류: '+err(e));}
+    }
+    if(success===video.length)add('영상 인터페이스 열기 성공: 실제 프레임을 받을 수 있는지는 별도 확인 필요.');
+    else add('영상 인터페이스 접근 불완전: 표준 UVC 웹 직접 수신을 진행할 수 없음.');
+  } catch(e){
+    add('접근 오류: '+err(e));
+    if(e.name==='NotFoundError')add('선택 취소 또는 브라우저에서 선택 가능한 캡처보드가 없음.');
+  }finally{
+    if(dev?.opened){
+      try{await dev.close();add('USB 연결 정상 해제');}catch(e){add('USB 연결 해제 오류: '+err(e));}
+    }
+    await listCameras();
+    start.disabled=false;copy.disabled=false;
+  }
+});
+copy.addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(report.textContent);copy.textContent='복사됨';}
+  catch{const range=document.createRange();range.selectNodeContents(report);const s=window.getSelection();s.removeAllRanges();s.addRange(range);copy.textContent='선택된 내용을 복사하세요';}
+});
+</script>
+</body></html>
