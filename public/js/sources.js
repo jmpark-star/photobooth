@@ -168,3 +168,156 @@ export class TestSource {
     return createImageBitmap(c);
   }
 }
+
+// Native Android UVC camera, only exposed inside the dedicated Photo Booth WebView.
+// Frame bytes never leave the app: a token-protected, intercepted HTTPS path returns the latest JPEG.
+export const isNativeHost = () => typeof window.PhotoboothNative?.postMessage === 'function';
+const nativePending = new Map();
+let nativeMessageId = 0;
+let nativeListener = false;
+let nativeToken = '';
+function nativeCommand(op, args = {}) {
+  const bridge = window.PhotoboothNative;
+  if (!bridge) return Promise.reject(new Error('Android 전용 앱에서만 사용할 수 있어요.'));
+  if (!nativeListener) {
+    bridge.onmessage = event => {
+      try {
+        const msg = JSON.parse(event.data);
+        const p = nativePending.get(msg.id);
+        if (!p) return;
+        clearTimeout(p.timer);
+        nativePending.delete(msg.id);
+        if (msg.ok) p.resolve(msg);
+        else p.reject(new Error(msg.error || '앱 연결 오류'));
+      } catch {}
+    };
+    nativeListener = true;
+  }
+  return new Promise((resolve, reject) => {
+    const id = String(++nativeMessageId);
+    const timer = setTimeout(() => {
+      nativePending.delete(id);
+      reject(new Error('앱 응답 시간이 초과됐어요.'));
+    }, 10000);
+    nativePending.set(id, { resolve, reject, timer });
+    try { bridge.postMessage(JSON.stringify({ id, op, ...args })); }
+    catch (e) { clearTimeout(timer); nativePending.delete(id); reject(e); }
+  });
+}
+async function nativeSession() {
+  if (!nativeToken) nativeToken = (await nativeCommand('hello')).token;
+  return nativeToken;
+}
+async function nativeFetch(path, signal) {
+  const token = await nativeSession();
+  return fetch(new URL('__native_uvc__/' + path, 'https://jmpark-star.github.io/photobooth/'), {
+    cache: 'no-store', signal, credentials: 'omit', headers: { 'X-Photobooth-Session': token }
+  });
+}
+export class NativeHdmiSource {
+  constructor(onStatus = () => {}) {
+    this.kind = 'hdmi';
+    this.deviceId = 'native-uvc';
+    this.label = 'Canon HDMI (USB)';
+    this.canvas = document.createElement('canvas');
+    this.frame = null;
+    this.frameId = 0;
+    this.onStatus = onStatus;
+    this.controller = null;
+    this.lastFrame = 0;
+    this.sequence = 0;
+  }
+  async start() {
+    if (this.controller && this.frame) return;
+    this.controller?.abort();
+    const controller = new AbortController();
+    this.controller = controller;
+    this.frame = null;
+    this.sequence = 0;
+    this.lastFrame = 0;
+    try {
+      await nativeSession();
+      await nativeCommand('start');
+      const deadline = performance.now() + 45000;
+      let statusAt = 0;
+      while (!controller.signal.aborted && performance.now() < deadline) {
+        if (performance.now() - statusAt > 650) {
+          const status = await (await nativeFetch('status', controller.signal)).json();
+          this.onStatus(status.message);
+          if (status.state === 'error') throw new Error(status.message);
+          statusAt = performance.now();
+        }
+        if (await this._next(controller)) {
+          this._pump(controller);
+          return;
+        }
+        await sleep(80);
+      }
+      throw new Error('HDMI 영상이 들어오지 않아요. USB 연결과 카메라 동영상 모드를 확인하세요.');
+    } catch (e) {
+      if (this.controller === controller) await this.stop();
+      throw e;
+    }
+  }
+  async _next(controller) {
+    const response = await nativeFetch('frame?after=' + this.sequence, controller.signal);
+    if (response.status === 204) return false;
+    if (!response.ok) throw new Error('앱 영상 수신 오류 (' + response.status + ')');
+    const seq = Number(response.headers.get('X-Frame-Id'));
+    if (!seq || seq <= this.sequence) return false;
+    const bmp = await createImageBitmap(await response.blob());
+    try {
+      if (controller.signal.aborted || this.controller !== controller) return false;
+      if (this.canvas.width !== bmp.width || this.canvas.height !== bmp.height) {
+        this.canvas.width = bmp.width;
+        this.canvas.height = bmp.height;
+      }
+      this.canvas.getContext('2d').drawImage(bmp, 0, 0);
+      this.sequence = seq;
+      this.lastFrame = performance.now();
+      this.frameId++;
+      this.frame = this.canvas;
+      return true;
+    } finally { bmp.close(); }
+  }
+  async _pump(controller) {
+    while (!controller.signal.aborted && this.controller === controller) {
+      try {
+        await this._next(controller);
+        if (performance.now() - this.lastFrame > 2000) this.frame = null;
+      } catch (e) {
+        if (!controller.signal.aborted) this.frame = null;
+      }
+      await sleep(35);
+    }
+  }
+  async stop() {
+    const controller = this.controller;
+    this.controller = null;
+    controller?.abort();
+    this.frame = null;
+    if (controller) await nativeCommand('stop').catch(() => {});
+  }
+  async capturePhoto() {
+    if (!this.frame || performance.now() - this.lastFrame > 1500)
+      throw new Error('HDMI 영상이 중단됐어요. 캡처보드를 다시 연결하세요.');
+    return createImageBitmap(this.canvas);
+  }
+}
+// Explicitly requested local downloads only. Chunked to avoid huge bridge messages.
+export async function saveNativeBlob(blob, filename) {
+  await nativeSession();
+  const { saveId } = await nativeCommand('saveBegin', { name: filename, size: blob.size, mime: blob.type });
+  try {
+    for (let offset = 0; offset < blob.size; offset += 131072) {
+      const bytes = new Uint8Array(await blob.slice(offset, offset + 131072).arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      await nativeCommand('saveChunk', { saveId, data: btoa(binary) });
+    }
+    await nativeCommand('saveFinish', { saveId });
+  } catch (e) {
+    await nativeCommand('saveAbort', { saveId }).catch(() => {});
+    throw e;
+  }
+}

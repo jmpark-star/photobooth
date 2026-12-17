@@ -1,5 +1,6 @@
 import { LAYOUT, LAYOUTS, SHOTS, setLayout } from './layout.js';
-import { WebcamSource, TestSource, listVideoInputs } from './sources.js';
+import { WebcamSource, TestSource, listVideoInputs, NativeHdmiSource, isNativeHost, saveNativeBlob } from './sources.js';
+const nativeHost = isNativeHost();
 import {
   renderSheet, drawCover, ClipRecorder, decodeClip, releaseClip, clipFramesAt,
   renderPhoto, renderVideo, loadOverlay, warmUpEncoder,
@@ -32,6 +33,7 @@ for (const k of ['source', 'countdown', 'clipSeconds', 'gap', 'autoReturn', 'tit
   settings[k] = typeof DEFAULTS[k] === 'number' ? Number(v) : typeof DEFAULTS[k] === 'boolean' ? v === '1' || v === 'true' : v;
 }
 if (!['hdmi', 'webcam', 'test'].includes(settings.source)) settings.source = DEFAULTS.source;
+if (nativeHost && settings.source === 'webcam') settings.source = 'hdmi';
 const saveSettings = () => localStorage.setItem('booth.settings', JSON.stringify(settings));
 
 function applyTitle() {
@@ -85,17 +87,19 @@ async function closeSource() {
   await s.stop().catch(() => {});
 }
 
-const isVideoMode = () => ['hdmi', 'webcam'].includes(settings.source);
+const isVideoMode = () => !nativeHost && ['hdmi', 'webcam'].includes(settings.source);
 const deviceSetting = (mode = settings.source) => mode === 'hdmi' ? 'hdmiDeviceId' : 'webcamDeviceId';
 
 async function ensureSource() {
   const id = isVideoMode() ? settings[deviceSetting()] : '';
-  if (settings.source === 'hdmi' && !id) {
+  if (!nativeHost && settings.source === 'hdmi' && !id) {
     throw new Error('설정(⚙ 길게)에서 Canon HDMI → 카메라 목록 확인 → 캡처보드를 선택하세요.');
   }
   if (source && source.kind === settings.source && (!isVideoMode() || source.deviceId === id)) return source;
   await closeSource();
-  source = isVideoMode() ? new WebcamSource(id, settings.source) : new TestSource();
+  source = nativeHost && settings.source === 'hdmi'
+    ? new NativeHdmiSource(msg => { $('#status').textContent = msg; })
+    : isVideoMode() ? new WebcamSource(id, settings.source) : new TestSource();
   updateStatus();
   return source;
 }
@@ -104,7 +108,7 @@ function updateStatus() {
   const el = $('#status');
   el.className = 'status';
   if (settings.source === 'hdmi') {
-    el.textContent = settings.hdmiDeviceId ? 'Canon HDMI · 선택한 장치로 촬영' : 'Canon HDMI · 설정에서 캡처보드 선택';
+    el.textContent = nativeHost ? 'Canon HDMI · USB 직접 연결' : settings.hdmiDeviceId ? 'Canon HDMI · 선택한 장치로 촬영' : 'Canon HDMI · 설정에서 캡처보드 선택';
     el.classList.add('warn');
   } else {
     el.textContent = settings.source === 'webcam' ? '웹캠 모드' : '테스트 패턴 모드';
@@ -386,6 +390,19 @@ async function finish() {
         dlItems.push(`<a class="btn" href="${vu}" download="photobooth.${video.ext}">영상 저장</a>`);
       }
       $('#done-downloads').innerHTML = dlItems.join('');
+      if (nativeHost) {
+        const links = $('#done-downloads').querySelectorAll('a');
+        const blobs = [photoBlob, video?.blob];
+        links.forEach((link, i) => link.addEventListener('click', async event => {
+          event.preventDefault();
+          if (link.dataset.saving) return;
+          const label = link.textContent;
+          link.dataset.saving = '1'; link.textContent = '저장 중…';
+          try { await saveNativeBlob(blobs[i], link.download); toast('다운로드 폴더에 저장했어요.'); }
+          catch (e) { toast('저장 실패: ' + e.message, true); }
+          finally { delete link.dataset.saving; link.textContent = label; }
+        }));
+      }
     }
 
     try {
@@ -511,6 +528,28 @@ $('#btn-home').addEventListener('click', () => goHome());
 
 // 장치 확인은 설정에서 사용자가 명시적으로 눌렀을 때만 권한을 요청한다.
 let webcamChecking = false;
+const nativeBox = document.createElement('div');
+nativeBox.hidden = true;
+const nativeTest = document.createElement('button');
+nativeTest.type = 'button'; nativeTest.className = 'btn small'; nativeTest.textContent = 'Canon HDMI 영상 확인';
+const nativeState = document.createElement('div'); nativeState.className = 'hint'; nativeState.setAttribute('role', 'status');
+const nativePreview = document.createElement('canvas'); nativePreview.hidden = true; nativePreview.style.width = '100%'; nativePreview.style.maxWidth = '480px';
+nativeBox.append(nativeTest, nativeState, nativePreview);
+$('#webcam-box').after(nativeBox);
+if (nativeHost) $('#source-seg button[data-v="webcam"]').style.display = 'none';
+nativeTest.addEventListener('click', async () => {
+  if (webcamChecking) return;
+  setWebcamChecking(true); nativeTest.disabled = true; nativePreview.hidden = true;
+  const test = new NativeHdmiSource(msg => { nativeState.textContent = msg; });
+  try {
+    await closeSource(); await test.start();
+    nativePreview.width = test.canvas.width; nativePreview.height = test.canvas.height;
+    nativePreview.getContext('2d').drawImage(test.canvas, 0, 0);
+    nativePreview.hidden = !$('#settings').classList.contains('open');
+    nativeState.textContent = 'Canon HDMI 연결 성공 (' + test.canvas.width + ' × ' + test.canvas.height + ')';
+  } catch (e) { nativeState.textContent = '영상 확인 실패: ' + e.message; }
+  finally { await test.stop(); setWebcamChecking(false); nativeTest.disabled = false; }
+});
 const scanButton = document.createElement('button');
 scanButton.type = 'button';
 scanButton.className = 'btn small';
@@ -529,6 +568,7 @@ function clearCameraScan() {
 }
 function syncWebcamSettings() {
   $('#webcam-box').hidden = !isVideoMode();
+  nativeBox.hidden = !(nativeHost && settings.source === 'hdmi');
 }
 function clearWebcamPreview() {
   const c = $('#webcam-check-preview');
@@ -717,7 +757,7 @@ function openSettings() {
   $('#upload-state').textContent = '';
   for (const k of ['previewMirror', 'resultMirror']) $(`#s-${k}`).checked = settings[k];
   $('#env-info').textContent = [
-    `브라우저 카메라 API: ${navigator.mediaDevices?.getUserMedia ? '사용 가능' : '사용 불가 (HTTPS 또는 카메라 권한 확인)'}`,
+    nativeHost ? 'Android UVC 직접 연결 모드' : `브라우저 카메라 API: ${navigator.mediaDevices?.getUserMedia ? '사용 가능' : '사용 불가 (HTTPS 또는 카메라 권한 확인)'}`,
     `보안 컨텍스트: ${window.isSecureContext ? '예' : '아니오'}`,
     `주소: ${location.origin}`,
   ].join('\n');
@@ -749,6 +789,7 @@ $('#btn-settings-close').addEventListener('click', () => {
   saveSettings();
   clearWebcamPreview();
   clearCameraScan();
+  nativePreview.hidden = true;
   $('#settings').classList.remove('open');
 });
 
