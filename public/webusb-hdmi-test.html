@@ -37,7 +37,7 @@ async function listCameras(){
 }
 start.addEventListener('click',async()=>{
   start.disabled=true;copy.disabled=true;lines.length=0;
-  add('WebUSB HDMI 직접 접근 진단 v1');
+  add('WebUSB HDMI 직접 접근 진단 v1.1');
   let dev;
   try{
     if(!window.isSecureContext || !navigator.usb?.requestDevice){
@@ -72,7 +72,7 @@ start.addEventListener('click',async()=>{
         success++;
         add('IF '+iface.interfaceNumber+' 접근 성공 (영상 수신 성공을 의미하는 것은 아님)');
         await dev.releaseInterface(iface.interfaceNumber);
-      }catch(e){add('IF '+iface.interfaceNumber+' 접근 오류: '+err(e));}
+      }catch(e){add('IF '+iface.interfaceNumber+' 접근 오류: '+err(e));if(e.name==='SecurityError')add('  브라우저가 영상 인터페이스 접근을 보안 정책으로 차단했습니다.');}
     }
     if(success===video.length)add('영상 인터페이스 열기 성공: 실제 프레임을 받을 수 있는지는 별도 확인 필요.');
     else add('영상 인터페이스 접근 불완전: 표준 UVC 웹 직접 수신을 진행할 수 없음.');
