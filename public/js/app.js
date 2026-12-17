@@ -511,6 +511,22 @@ $('#btn-home').addEventListener('click', () => goHome());
 
 // 장치 확인은 설정에서 사용자가 명시적으로 눌렀을 때만 권한을 요청한다.
 let webcamChecking = false;
+const scanButton = document.createElement('button');
+scanButton.type = 'button';
+scanButton.className = 'btn small';
+scanButton.textContent = '모든 카메라 영상 확인';
+$('#btn-webcam-test').after(scanButton);
+const scanResults = document.createElement('div');
+scanResults.className = 'grid';
+scanResults.hidden = true;
+scanResults.style.marginTop = '12px';
+$('#webcam-check-preview').after(scanResults);
+let scanGeneration = 0;
+function clearCameraScan() {
+  scanGeneration++;
+  scanResults.replaceChildren();
+  scanResults.hidden = true;
+}
 function syncWebcamSettings() {
   $('#webcam-box').hidden = !isVideoMode();
 }
@@ -521,6 +537,7 @@ function clearWebcamPreview() {
 }
 function setWebcamChecking(value) {
   webcamChecking = value;
+  scanButton.disabled = value;
   for (const id of ['btn-webcam-detect', 'btn-webcam-test', 's-webcam-device']) $(`#${id}`).disabled = value;
 }
 async function refreshWebcamList(requestPermission = false) {
@@ -540,7 +557,7 @@ async function refreshWebcamList(requestPermission = false) {
   select.value = oldId;
   state.textContent = devices.length
     ? (mode === 'hdmi'
-      ? `브라우저에서 영상 장치 ${devices.length}개를 확인했어요. USB Video / HDMI Capture 등 캡처보드를 선택하세요. Noir에서는 보이지만 목록에는 없다면 Android가 브라우저에 외장 카메라를 노출하지 않는 경우일 수 있어요.`
+      ? `브라우저에서 영상 장치 ${devices.length}개를 확인했어요. 장치 이름만으로 외장 카메라를 구분하기 어려울 수 있어요. ‘모든 카메라 영상 확인’에서 Canon 화면을 찾아 선택하세요.`
       : `브라우저에서 영상 장치 ${devices.length}개를 확인했어요. 사용할 웹캠 또는 태블릿 카메라를 선택하세요.`)
     : '브라우저에 등록된 카메라가 없어요. 카메라 권한과 USB 연결을 확인하세요.';
 }
@@ -549,11 +566,100 @@ $('#btn-webcam-detect').addEventListener('click', async () => {
   if (webcamChecking) return;
   setWebcamChecking(true);
   clearWebcamPreview();
+  clearCameraScan();
   try {
     await closeSource();
     await refreshWebcamList(true);
   } catch (e) {
     $('#webcam-state').textContent = '장치 확인 실패: ' + (e.message || e);
+  } finally {
+    setWebcamChecking(false);
+  }
+});
+scanButton.addEventListener('click', async () => {
+  if (webcamChecking || !isVideoMode()) return;
+  setWebcamChecking(true);
+  clearWebcamPreview();
+  clearCameraScan();
+  const generation = scanGeneration;
+  const mode = settings.source;
+  const active = () => generation === scanGeneration && settings.source === mode
+    && $('#settings').classList.contains('open');
+  const state = $('#webcam-state');
+  try {
+    await closeSource();
+    // Grant normal camera permission in this browser, then enumerate while permission is active.
+    const devices = (await listVideoInputs(true)).filter(d => d.deviceId);
+    if (!active()) return;
+    await refreshWebcamList();
+    if (!active()) return;
+    if (!devices.length) {
+      state.textContent = '영상 장치가 없어요. Chrome에서 사이트 카메라 권한을 허용하세요.';
+      return;
+    }
+    scanResults.hidden = false;
+    let success = 0;
+    for (let i = 0; i < devices.length; i++) {
+      if (!active()) return;
+      const d = devices[i];
+      state.textContent = `카메라 영상 확인 중… (${i + 1}/${devices.length})`;
+      const item = document.createElement('div');
+      item.style.minWidth = '0';
+      const label = document.createElement('div');
+      label.className = 'hint';
+      label.textContent = d.label || `카메라 ${i + 1}`;
+      item.append(label);
+      scanResults.append(item);
+      const test = new WebcamSource(d.deviceId, mode);
+      try {
+        await test.start();
+        if (!active()) return;
+        const bmp = await test.capturePhoto();
+        try {
+          if (!active()) return;
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.min(320, bmp.width);
+          canvas.height = Math.max(1, Math.round(canvas.width * bmp.height / bmp.width));
+          canvas.style.width = '100%';
+          canvas.style.height = 'auto';
+          canvas.style.display = 'block';
+          canvas.style.borderRadius = '8px';
+          canvas.setAttribute('aria-label', label.textContent + ' 미리보기');
+          canvas.getContext('2d').drawImage(bmp, 0, 0, canvas.width, canvas.height);
+          item.append(canvas);
+          const use = document.createElement('button');
+          use.type = 'button';
+          use.className = 'btn small';
+          use.textContent = '이 영상 사용';
+          use.addEventListener('click', async () => {
+            if (webcamChecking || !active()) return;
+            const select = $('#s-webcam-device');
+            if (![...select.options].some(o => o.value === d.deviceId))
+              select.add(new Option(label.textContent, d.deviceId));
+            select.value = d.deviceId;
+            select.dispatchEvent(new Event('change'));
+            state.textContent = label.textContent + ' 선택 완료. 설정을 닫고 촬영하세요.';
+          });
+          item.append(use);
+          success++;
+        } finally {
+          bmp.close();
+        }
+      } catch (e) {
+        if (!active()) return;
+        const error = document.createElement('div');
+        error.className = 'hint';
+        error.textContent = '영상 확인 실패: ' + (e.message || e);
+        item.append(error);
+      } finally {
+        await test.stop().catch(() => {});
+      }
+    }
+    if (active()) state.textContent = success
+      ? `영상 확인 완료 (${success}/${devices.length}). Canon 영상이 보이는 미리보기에서 ‘이 영상 사용’을 누르세요. 내장 카메라 화면만 보인다면 Chrome의 카메라 API에 USB 캡처보드 영상이 등록되지 않은 상태예요. 미리보기 이미지는 저장하거나 전송하지 않아요.`
+      : '브라우저에 등록된 카메라의 영상을 열지 못했어요. 각 오류를 확인하세요.';
+  } catch (e) {
+    if (active()) state.textContent = '카메라 확인 실패: ' + (e.message || e);
   } finally {
     setWebcamChecking(false);
   }
@@ -622,6 +728,7 @@ document.querySelectorAll('#source-seg button').forEach((b) =>
   b.addEventListener('click', async () => {
     if (webcamChecking) return;
     settings.source = b.dataset.v;
+    clearCameraScan();
     syncWebcamSettings();
     clearWebcamPreview();
     if (isVideoMode()) refreshWebcamList().catch(e => { $('#webcam-state').textContent = e.message; });
@@ -641,6 +748,7 @@ $('#btn-settings-close').addEventListener('click', () => {
   readUploadFields();
   saveSettings();
   clearWebcamPreview();
+  clearCameraScan();
   $('#settings').classList.remove('open');
 });
 
