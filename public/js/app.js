@@ -1,6 +1,5 @@
 import { LAYOUT, LAYOUTS, SHOTS, setLayout } from './layout.js';
-import { CanonSource, WebcamSource, TestSource } from './sources.js';
-import { webUsbAvailable, requestCanon, findPairedCanon } from './canon.js';
+import { WebcamSource, TestSource, listVideoInputs } from './sources.js';
 import {
   renderSheet, drawCover, ClipRecorder, decodeClip, releaseClip, clipFramesAt,
   renderPhoto, renderVideo, loadOverlay, warmUpEncoder,
@@ -9,7 +8,9 @@ import { DEFAULT_API_BASE } from './config.js';
 
 // ───────── 설정 ─────────
 const DEFAULTS = {
-  source: 'canon',
+  source: 'hdmi',
+  hdmiDeviceId: '',
+  webcamDeviceId: '',
   countdown: 5,
   clipSeconds: 3,
   gap: 1.5,
@@ -24,11 +25,13 @@ const DEFAULTS = {
 const settings = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('booth.settings') || '{}') };
 // 테스트용 URL 파라미터 (?source=test&countdown=1 ...)
 const qs = new URLSearchParams(location.search);
-for (const k of Object.keys(DEFAULTS)) {
+// 운영 서버 주소, 업로드 키 및 장치 ID는 공유 URL에서 절대 읽지 않는다.
+for (const k of ['source', 'countdown', 'clipSeconds', 'gap', 'autoReturn', 'title', 'layout', 'previewMirror', 'resultMirror']) {
   if (!qs.has(k)) continue;
   const v = qs.get(k);
   settings[k] = typeof DEFAULTS[k] === 'number' ? Number(v) : typeof DEFAULTS[k] === 'boolean' ? v === '1' || v === 'true' : v;
 }
+if (!['hdmi', 'webcam', 'test'].includes(settings.source)) settings.source = DEFAULTS.source;
 const saveSettings = () => localStorage.setItem('booth.settings', JSON.stringify(settings));
 
 function applyTitle() {
@@ -64,7 +67,6 @@ function show(id) {
 
 // ───────── 상태 ─────────
 let source = null;
-let canonDevice = null;
 let busy = false;
 let photos = [];
 let rawClips = [];
@@ -81,66 +83,33 @@ async function closeSource() {
   const s = source;
   source = null;
   await s.stop().catch(() => {});
-  if (s.disconnect) await s.disconnect().catch(() => {});
 }
 
+const isVideoMode = () => ['hdmi', 'webcam'].includes(settings.source);
+const deviceSetting = (mode = settings.source) => mode === 'hdmi' ? 'hdmiDeviceId' : 'webcamDeviceId';
+
 async function ensureSource() {
-  if (source && source.kind === settings.source) return source;
-  await closeSource();
-  if (settings.source === 'canon') {
-    if (!webUsbAvailable()) throw new Error('이 브라우저에서 USB 제어(WebUSB)를 쓸 수 없어요. README의 "태블릿 설정"을 확인하세요.');
-    const dev = canonDevice || (await findPairedCanon());
-    if (!dev) throw new Error('설정(⚙ 길게 누르기)에서 [Canon 카메라 연결]을 먼저 눌러주세요.');
-    const s = new CanonSource(dev);
-    await s.connect();
-    s.onError = (e) => {
-      toast('카메라 연결이 끊겼어요: ' + e.message, true);
-      source = null;
-      updateStatus();
-    };
-    source = s;
-  } else if (settings.source === 'webcam') {
-    source = new WebcamSource();
-  } else {
-    source = new TestSource();
+  const id = isVideoMode() ? settings[deviceSetting()] : '';
+  if (settings.source === 'hdmi' && !id) {
+    throw new Error('설정(⚙ 길게)에서 Canon HDMI → 카메라 목록 확인 → 캡처보드를 선택하세요.');
   }
+  if (source && source.kind === settings.source && (!isVideoMode() || source.deviceId === id)) return source;
+  await closeSource();
+  source = isVideoMode() ? new WebcamSource(id, settings.source) : new TestSource();
   updateStatus();
   return source;
 }
 
-async function updateStatus() {
+function updateStatus() {
   const el = $('#status');
-  const st = $('#canon-state');
   el.className = 'status';
-  if (settings.source === 'canon') {
-    if (source?.kind === 'canon') {
-      el.textContent = `${source.label} 연결됨`;
-      el.classList.add('ok');
-      st.textContent = '연결됨';
-    } else {
-      const paired = webUsbAvailable() ? await findPairedCanon().catch(() => null) : null;
-      canonDevice = canonDevice || paired;
-      el.textContent = paired ? `${paired.productName || 'Canon'} 대기 중` : 'Canon 카메라 미연결';
-      el.classList.add(paired ? 'ok' : 'warn');
-      st.textContent = paired ? '허용된 카메라 있음' : '';
-    }
+  if (settings.source === 'hdmi') {
+    el.textContent = settings.hdmiDeviceId ? 'Canon HDMI · 선택한 장치로 촬영' : 'Canon HDMI · 설정에서 캡처보드 선택';
+    el.classList.add('warn');
   } else {
     el.textContent = settings.source === 'webcam' ? '웹캠 모드' : '테스트 패턴 모드';
     el.classList.add('warn');
-    st.textContent = '';
   }
-}
-
-if (webUsbAvailable()) {
-  navigator.usb.addEventListener('disconnect', (e) => {
-    if (canonDevice === e.device) canonDevice = null;
-    if (source?.kind === 'canon' && source.cam.device === e.device) {
-      source = null;
-      toast('카메라 USB가 분리됐어요', true);
-    }
-    updateStatus();
-  });
-  navigator.usb.addEventListener('connect', () => updateStatus());
 }
 
 // ───────── 미리보기 ─────────
@@ -245,7 +214,7 @@ async function goHome() {
 
 // ───────── 촬영 ─────────
 async function runSession() {
-  if (busy) return;
+  if (busy || webcamChecking) return;
   busy = true;
   clearSession();
   try {
@@ -337,7 +306,7 @@ const authHeaders = () => (settings.apiKey ? { 'X-Booth-Key': settings.apiKey } 
 async function createSession() {
   let res;
   try {
-    res = await fetch(`${apiBase()}/api/sessions`, { method: 'POST', headers: authHeaders() });
+    res = await fetch(`${apiBase()}/api/sessions`, { method: 'POST', headers: authHeaders(), redirect: 'error' });
   } catch {
     throw new Error('업로드 서버에 연결할 수 없어요 (인터넷/주소 확인)');
   }
@@ -515,6 +484,7 @@ $('#home-title').addEventListener('input', (e) => {
 });
 
 function startFromHome(layoutId) {
+  if (busy || webcamChecking) return;
   settings.layout = layoutId;
   applyLayout();
   keepAwake();
@@ -539,16 +509,109 @@ $('#btn-home').addEventListener('click', () => goHome());
   g.addEventListener('contextmenu', (e) => e.preventDefault());
 })();
 
+// 장치 확인은 설정에서 사용자가 명시적으로 눌렀을 때만 권한을 요청한다.
+let webcamChecking = false;
+function syncWebcamSettings() {
+  $('#webcam-box').hidden = !isVideoMode();
+}
+function clearWebcamPreview() {
+  const c = $('#webcam-check-preview');
+  c.hidden = true;
+  c.width = c.height = 1;
+}
+function setWebcamChecking(value) {
+  webcamChecking = value;
+  for (const id of ['btn-webcam-detect', 'btn-webcam-test', 's-webcam-device']) $(`#${id}`).disabled = value;
+}
+async function refreshWebcamList(requestPermission = false) {
+  const select = $('#s-webcam-device');
+  const state = $('#webcam-state');
+  const mode = settings.source;
+  const oldId = settings[deviceSetting(mode)];
+  const devices = await listVideoInputs(requestPermission);
+  if (settings.source !== mode) return;
+  select.replaceChildren(new Option(mode === 'hdmi' ? 'HDMI 캡처보드 선택' : '자동 선택 (카메라 기본값)', ''));
+  devices.forEach((d, i) => {
+    if (d.deviceId) select.add(new Option(d.label || `카메라 ${i + 1} (권한 필요)`, d.deviceId));
+  });
+  if (oldId && !devices.some(d => d.deviceId === oldId)) {
+    select.add(new Option('기존 선택 장치 (현재 미인식)', oldId));
+  }
+  select.value = oldId;
+  state.textContent = devices.length
+    ? (mode === 'hdmi'
+      ? `브라우저에서 영상 장치 ${devices.length}개를 확인했어요. USB Video / HDMI Capture 등 캡처보드를 선택하세요. Noir에서는 보이지만 목록에는 없다면 Android가 브라우저에 외장 카메라를 노출하지 않는 경우일 수 있어요.`
+      : `브라우저에서 영상 장치 ${devices.length}개를 확인했어요. 사용할 웹캠 또는 태블릿 카메라를 선택하세요.`)
+    : '브라우저에 등록된 카메라가 없어요. 카메라 권한과 USB 연결을 확인하세요.';
+}
+
+$('#btn-webcam-detect').addEventListener('click', async () => {
+  if (webcamChecking) return;
+  setWebcamChecking(true);
+  clearWebcamPreview();
+  try {
+    await closeSource();
+    await refreshWebcamList(true);
+  } catch (e) {
+    $('#webcam-state').textContent = '장치 확인 실패: ' + (e.message || e);
+  } finally {
+    setWebcamChecking(false);
+  }
+});
+$('#s-webcam-device').addEventListener('change', async (e) => {
+  settings[deviceSetting()] = e.target.value;
+  updateStatus();
+  saveSettings();
+  clearWebcamPreview();
+  await closeSource();
+});
+$('#btn-webcam-test').addEventListener('click', async () => {
+  if (webcamChecking) return;
+  setWebcamChecking(true);
+  clearWebcamPreview();
+  const test = new WebcamSource(settings[deviceSetting()], settings.source);
+  try {
+    await closeSource();
+    $('#webcam-state').textContent = '선택한 카메라 연결 중…';
+    await test.start();
+    const bmp = await test.capturePhoto();
+    try {
+      const c = $('#webcam-check-preview');
+      const width = test.video.videoWidth;
+      const height = test.video.videoHeight;
+      c.width = Math.min(480, bmp.width);
+      c.height = Math.round(c.width * bmp.height / bmp.width);
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      c.hidden = !$('#settings').classList.contains('open');
+      $('#webcam-state').textContent = `${test.label} 연결 성공 (${width} × ${height}). 원하는 카메라 영상인지 아래 화면에서 확인하세요. 테스트 이미지는 저장·전송하지 않아요.`;
+    } finally {
+      bmp.close();
+    }
+  } catch (e) {
+    $('#webcam-state').textContent = '영상 확인 실패: ' + (e.message || e);
+  } finally {
+    await test.stop();
+    setWebcamChecking(false);
+  }
+});
+navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+  if (!webcamChecking && $('#settings').classList.contains('open') && isVideoMode()) {
+    refreshWebcamList().catch(() => {});
+  }
+});
+
 function openSettings() {
   const m = $('#settings');
   m.classList.add('open');
+  syncWebcamSettings();
+  if (isVideoMode() && !webcamChecking) refreshWebcamList().catch(e => { $('#webcam-state').textContent = e.message; });
   document.querySelectorAll('#source-seg button').forEach((b) => b.classList.toggle('on', b.dataset.v === settings.source));
   for (const k of ['countdown', 'clipSeconds', 'gap', 'autoReturn', 'apiBase', 'apiKey']) $(`#s-${k}`).value = settings[k];
   $('#s-apiBase').placeholder = DEFAULT_API_BASE || '(비우면 이 서버로 업로드)';
   $('#upload-state').textContent = '';
   for (const k of ['previewMirror', 'resultMirror']) $(`#s-${k}`).checked = settings[k];
   $('#env-info').textContent = [
-    `WebUSB: ${webUsbAvailable() ? '사용 가능' : '사용 불가 (보안 연결 아님 → README 참고)'}`,
+    `브라우저 카메라 API: ${navigator.mediaDevices?.getUserMedia ? '사용 가능' : '사용 불가 (HTTPS 또는 카메라 권한 확인)'}`,
     `보안 컨텍스트: ${window.isSecureContext ? '예' : '아니오'}`,
     `주소: ${location.origin}`,
   ].join('\n');
@@ -557,31 +620,17 @@ function openSettings() {
 
 document.querySelectorAll('#source-seg button').forEach((b) =>
   b.addEventListener('click', async () => {
+    if (webcamChecking) return;
     settings.source = b.dataset.v;
+    syncWebcamSettings();
+    clearWebcamPreview();
+    if (isVideoMode()) refreshWebcamList().catch(e => { $('#webcam-state').textContent = e.message; });
     saveSettings();
     document.querySelectorAll('#source-seg button').forEach((x) => x.classList.toggle('on', x === b));
     await closeSource();
     updateStatus();
   })
 );
-
-$('#btn-connect').addEventListener('click', async () => {
-  try {
-    if (!webUsbAvailable()) throw new Error('WebUSB 사용 불가 – 보안 연결(HTTPS 또는 크롬 플래그)이 필요해요');
-    canonDevice = await requestCanon();
-    settings.source = 'canon';
-    saveSettings();
-    document.querySelectorAll('#source-seg button').forEach((x) => x.classList.toggle('on', x.dataset.v === 'canon'));
-    await closeSource();
-    $('#canon-state').textContent = '연결 중…';
-    await ensureSource();
-    toast(`${source.label} 연결 완료`);
-  } catch (e) {
-    if (e.name === 'NotFoundError') return; // 선택 취소
-    $('#canon-state').textContent = '';
-    toast(e.message, true);
-  }
-});
 
 $('#btn-settings-close').addEventListener('click', () => {
   for (const k of ['countdown', 'clipSeconds', 'gap', 'autoReturn']) {
@@ -591,6 +640,7 @@ $('#btn-settings-close').addEventListener('click', () => {
   for (const k of ['previewMirror', 'resultMirror']) settings[k] = $(`#s-${k}`).checked;
   readUploadFields();
   saveSettings();
+  clearWebcamPreview();
   $('#settings').classList.remove('open');
 });
 

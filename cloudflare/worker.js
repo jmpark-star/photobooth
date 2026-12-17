@@ -25,7 +25,14 @@ const json = (obj, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...cors } });
 const text = (msg, status) => new Response(msg, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8', ...cors } });
 
-const validId = (id) => /^[a-f0-9]{16,32}$/.test(id);
+// 기존 16자 QR도 만료될 때까지 지원. 새 ID는 128비트.
+const validId = (id) => /^(?:[a-f0-9]{16}|[a-f0-9]{32})$/.test(id);
+const privateHeaders = {
+  'Cache-Control': 'private, no-store',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'X-Content-Type-Options': 'nosniff',
+};
 
 function authorized(req, env) {
   if (!env.BOOTH_KEY) return false; // 키가 설정 안 됐으면 업로드 막음
@@ -74,7 +81,7 @@ async function serveFile(req, env, id, name, url) {
   const headers = {
     'Content-Type': type,
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'public, max-age=86400',
+    ...privateHeaders,
     ...cors,
   };
   if (url.searchParams.has('dl')) {
@@ -108,7 +115,7 @@ export default {
     // 새 세션 (KV 쓰기 없음 – ID만 발급)
     if (req.method === 'POST' && url.pathname === '/api/sessions') {
       if (!authorized(req, env)) return text('Unauthorized', 401);
-      const bytes = crypto.getRandomValues(new Uint8Array(8));
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
       const id = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
       return json({ id, shareUrl: `${url.origin}/s/${id}` });
     }
@@ -149,7 +156,11 @@ export default {
         })
       );
       return new Response(sharePage(id, names), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+        headers: {
+          'Content-Type': 'text/html; charset=utf-8',
+          ...privateHeaders,
+          'Content-Security-Policy': "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        },
       });
     }
 

@@ -87,13 +87,22 @@
 
       <label class="row-label">카메라 소스</label>
       <div class="seg" id="source-seg">
-        <button data-v="canon">Canon USB</button>
+        <button data-v="hdmi">Canon HDMI</button>
         <button data-v="webcam">웹캠</button>
         <button data-v="test">테스트 패턴</button>
       </div>
-      <div class="canon-box">
-        <button class="btn small" id="btn-connect">Canon 카메라 연결</button>
-        <span id="canon-state" class="hint"></span>
+      <div id="webcam-box" hidden>
+        <div class="grid">
+          <label class="wide">영상 장치
+            <select id="s-webcam-device"><option value="">자동 선택 (카메라 기본값)</option></select>
+          </label>
+        </div>
+        <div class="canon-box" style="margin-top:12px">
+          <button class="btn small" id="btn-webcam-detect">카메라 목록 확인</button>
+          <button class="btn small" id="btn-webcam-test">선택한 영상 테스트</button>
+        </div>
+        <div class="hint" id="webcam-state" role="status">Noir 등 USB 카메라 앱을 종료한 후 목록을 확인하세요.</div>
+        <canvas id="webcam-check-preview" hidden aria-label="선택한 카메라 테스트 화면"></canvas>
       </div>
 
       <div class="grid">
