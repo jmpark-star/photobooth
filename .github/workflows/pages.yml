@@ -35,5 +35,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
+          name: github-pages-${{ github.run_attempt }}
+      # Artifact listing can be briefly stale immediately after upload.
+      - name: Wait for artifact registration
+        run: sleep 12
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
