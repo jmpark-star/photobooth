@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>HDMI 영상 중계 테스트</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;background:#f6f3ef;color:#222}*{box-sizing:border-box}body{margin:0;padding:24px 16px}main{max-width:640px;margin:auto;background:#fff;border-radius:20px;padding:24px;box-shadow:0 4px 24px #0001}h1{font-size:24px;margin:0 0 12px}p{line-height:1.6;font-size:15px}label{display:block;font-weight:600;font-size:14px;margin:20px 0 8px}input{font:inherit;padding:13px;border:1px solid #aaa;border-radius:10px;width:100%}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}button,a.button{appearance:none;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;flex:1;font:600 15px system-ui;padding:14px;color:white;background:#222;border:1px solid #222;border-radius:12px;cursor:pointer}a.button{color:#222;background:white}button:disabled{opacity:.5}#status{background:#f6f3ef;border-radius:12px;padding:14px;white-space:pre-line;overflow-wrap:anywhere;line-height:1.6;font-size:14px;margin:16px 0}canvas{width:100%;height:auto;border-radius:12px;background:#eee}small{display:block;color:#666;font-size:12px;line-height:1.6;margin:12px 0}a.back{color:#444;font-size:14px}
+</style>
+</head><body><main>
+<h1>HDMI 영상 중계 테스트</h1>
+<p>USB Camera Server에서 USB 캡처보드를 연결하고 스트리밍을 시작한 뒤, 같은 갤럭시 탭에서 이 페이지를 열어주세요.</p>
+<label for="url">태블릿 내부 MJPEG 주소</label>
+<input id="url" type="url" value="http://127.0.0.1:8080/stream" autocomplete="off" spellcheck="false">
+<div class="actions"><button id="test">영상 읽기 테스트</button><a id="direct" class="button" href="http://127.0.0.1:8080/stream" target="_blank" rel="noopener noreferrer">주소 직접 열기</a></div>
+<div id="status" role="status">대기 중 — 카메라 앱에서 스트리밍을 시작하세요.</div>
+<canvas id="preview" hidden></canvas>
+<small>이 테스트는 localhost/127.0.0.1 주소만 허용합니다. 캡처한 영상은 서버에 업로드하거나 저장하지 않습니다. 브라우저에서 로컬 네트워크 접근 권한을 물으면 이 테스트에 한해 허용하세요.</small>
+<a class="back" href="./">인생네컷으로 돌아가기</a>
+</main>
+<script type="module" src="js/hdmi-bridge-test.js"></script>
+</body></html>
