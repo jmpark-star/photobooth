@@ -79,6 +79,26 @@ export const LAYOUTS = {
     photoScale: 1.4,
     videoWidth: 1200,
   },
+  // 유연주 피겨 초급 합격 기념 프레임: 2026-12-27
+  skating: {
+    label: '유연주 피겨 세로',
+    desc: '스트립 2장 · 사진 + 영상',
+    width: 1200,
+    height: 1800,
+    background: '#ffffff',
+    pieces: [
+      { x: 0, y: 0, kind: 'photo' },
+      { x: 600, y: 0, kind: 'video' },
+    ],
+    pieceWidth: 600,
+    pieceHeight: 1800,
+    cells: [cell(43, 214, 514, 328), cell(43, 587, 514, 330), cell(43, 956, 514, 309), cell(43, 1309, 514, 323)],
+    cellPlaceholder: '#eeeeee',
+    overlay: 'assets/frame-skating-20261227.webp',
+    photoScale: 2,
+    videoWidth: 800,
+  },
+
 };
 
 export let LAYOUT = LAYOUTS.basic;
